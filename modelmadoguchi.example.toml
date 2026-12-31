@@ -17,11 +17,19 @@ api_keys = ["change-me-downstream-key"]
 ttl_seconds = 3600
 max_entries = 1000
 
+[discovery]
+# Query each provider's /models endpoint so GET /v1/models also lists upstream
+# models as provider/model. Discovered models are usable without [models] entries.
+enabled = true
+ttl_seconds = 0  # 0 = refresh on every GET /v1/models; >0 caches per provider
+timeout_ms = 10000
+
 [providers.openai]
 kind = "openai-chat"
 base_url = "https://api.openai.com/v1"
 api_key_env = "OPENAI_API_KEY"
 # max_tokens_field = "max_completion_tokens" # use "max_tokens" for older OpenAI-compatible servers
+# discover_models = true # set false if this provider has no GET /models endpoint
 
 [providers.openai-responses]
 kind = "openai-responses"
@@ -46,6 +54,7 @@ kind = "openai-chat"
 base_url = "http://127.0.0.1:11434/v1"
 # api_key_env = "LOCAL_LLM_API_KEY" # optional; omit for no-auth local servers
 # max_tokens_field = "max_tokens"
+# discover_models = true
 
 # Model aliases. A request's `model` can be an alias below or a direct
 # `provider/model` name such as `openai/gpt-4o-mini`.

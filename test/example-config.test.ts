@@ -24,5 +24,6 @@ describe("modelmadoguchi.example.toml", () => {
       fast: { target: "openai/gpt-4o-mini" },
       claude: { target: "anthropic/claude-sonnet-4-5" },
     });
+    expect(result.config.discovery).toEqual({ enabled: true, ttlSeconds: 0, timeoutMs: 10_000 });
   });
 });

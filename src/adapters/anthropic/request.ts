@@ -272,7 +272,10 @@ function buildPayload(
   return payload;
 }
 
-function buildHeaders(target: ResolvedTarget, stream: boolean): Record<string, string> {
+export function buildAnthropicHeaders(
+  target: ResolvedTarget,
+  stream: boolean,
+): Record<string, string> {
   const headers: Record<string, string> = { ...target.provider.headers };
   if (target.apiKey !== undefined && target.apiKey.length > 0) {
     headers["x-api-key"] = target.apiKey;
@@ -291,7 +294,7 @@ export function buildAnthropicRequest(
   const baseUrl = target.provider.baseUrl.replace(/\/+$/, "");
   return {
     url: `${baseUrl}/messages`,
-    headers: buildHeaders(target, options.stream),
+    headers: buildAnthropicHeaders(target, options.stream),
     body: JSON.stringify(buildPayload(request, target.provider, options.stream)),
   };
 }

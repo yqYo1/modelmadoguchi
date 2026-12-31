@@ -223,4 +223,23 @@ describe("listModelIds", () => {
     const config = parseConfig({ auth: { api_keys: ["k"] } }, { env: NO_ENV }).config;
     expect(listModelIds(config)).toEqual([]);
   });
+
+  test("appends discovered ids after configured ids without duplicates", () => {
+    const config = buildConfig();
+    expect(
+      listModelIds(config, [
+        "openai/gpt-fast",
+        "openai/gpt-new",
+        "anthropic/claude-new",
+        "openai/gpt-new",
+      ]),
+    ).toEqual([
+      "fast",
+      "claude",
+      "openai/gpt-fast",
+      "anthropic/claude-x",
+      "openai/gpt-new",
+      "anthropic/claude-new",
+    ]);
+  });
 });

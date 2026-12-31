@@ -15,7 +15,7 @@ Downstream endpoints (clients call these):
 | `POST /v1/chat/completions` | OpenAI Chat Completions, streaming and non-streaming                                  |
 | `POST /v1/responses`        | OpenAI Responses API, streaming and non-streaming, local `previous_response_id` state |
 | `POST /v1/embeddings`       | OpenAI-compatible embeddings (OpenAI-compatible and Google upstreams)                 |
-| `GET /v1/models`            | Lists configured aliases and their direct `provider/model` targets                    |
+| `GET /v1/models`            | Lists configured aliases/targets plus models discovered from upstream `/models`       |
 | `GET /healthz`              | Unauthenticated health check                                                          |
 
 Upstream formats (`kind` in provider config):
@@ -121,6 +121,42 @@ Aliases are checked first; a direct name splits on the first `/`, so upstream
 model ids may themselves contain slashes (for example
 `openrouter/anthropic/claude-sonnet-4-5`).
 
+Models discovered from upstream `GET /models` are advertised by `GET /v1/models`
+as `provider/model` ids and are usable with the direct form immediately; no
+`[models]` entry is required.
+
+### Upstream model discovery
+
+`GET /v1/models` queries each configured provider's model list endpoint and
+merges the results with configured aliases and targets:
+
+- `openai-chat` / `openai-responses`: `GET {base_url}/models` (supports
+  `has_more`/`last_id` pagination when the upstream provides it; legacy flat
+  `data[]` responses also work).
+- `anthropic`: `GET {base_url}/models?limit=1000` (follows `has_more` with
+  `after_id=last_id`).
+- `google`: `GET {base_url}/models?pageSize=1000` (follows `nextPageToken` and
+  strips the `models/` prefix; entries with `supportedGenerationMethods` are
+  kept only when they support generation or embeddings).
+
+Discovered ids are exposed as `provider/model`. By default each `GET /v1/models`
+request fetches fresh lists, so new upstream models appear without a restart or
+config change. Failures (including a missing upstream API key) are logged as
+warnings and skipped; configured models are still returned. A provider whose
+model list endpoint is unsupported can be opted out with `discover_models = false`.
+
+```toml
+[discovery]
+enabled = true        # set false to disable upstream model discovery entirely
+ttl_seconds = 0       # 0 = fetch on every GET /v1/models; >0 caches per provider
+timeout_ms = 10000    # timeout for each upstream model-list request
+
+[providers.local]
+kind = "openai-chat"
+base_url = "http://127.0.0.1:11434/v1"
+discover_models = true # default; set false if this provider has no GET /models
+```
+
 ### Authentication
 
 Downstream API keys are required. They come from `[auth] api_keys` or the
@@ -134,7 +170,9 @@ with a clear error.
 
 ### Provider options
 
-Common: `kind`, `base_url`, `api_key_env`, `headers`, `timeout_ms`.
+Common: `kind`, `base_url`, `api_key_env`, `headers`, `timeout_ms`,
+`discover_models` (default `true`; whether `GET /v1/models` may query this
+provider's `/models` endpoint).
 
 - `openai-chat`: `max_tokens_field` (`"max_completion_tokens"` default, or
   `"max_tokens"` for older OpenAI-compatible servers).

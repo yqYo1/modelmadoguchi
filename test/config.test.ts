@@ -50,6 +50,7 @@ describe("parseConfig defaults", () => {
     expect(result.config.providers).toEqual({});
     expect(result.config.models).toEqual({});
     expect(result.config.responses).toEqual({ ttlSeconds: 3600, maxEntries: 1000 });
+    expect(result.config.discovery).toEqual({ enabled: true, ttlSeconds: 0, timeoutMs: 10_000 });
   });
 
   test("defaults each provider kind", () => {
@@ -68,6 +69,7 @@ describe("parseConfig defaults", () => {
     expect(chat.baseUrl).toBe("https://api.openai.com/v1");
     expect(chat.headers).toEqual({});
     expect(chat.timeoutMs).toBe(120_000);
+    expect(chat.discoverModels).toBe(true);
     expect(chat.maxTokensField).toBe("max_completion_tokens");
     expect(chat.apiKeyEnv).toBeUndefined();
     expect(provider(raw, "responses").baseUrl).toBe("https://api.openai.com/v1");
@@ -127,6 +129,18 @@ describe("parseConfig overrides", () => {
     };
     expect(parse(raw).config.models).toEqual({ fast: { alias: "fast", target: "p/gpt-fast" } });
   });
+
+  test("applies discovery settings and provider discover_models", () => {
+    const raw = {
+      auth: AUTH,
+      providers: { p: { kind: "openai-chat", discover_models: false } },
+      discovery: { enabled: false, ttl_seconds: 120, timeout_ms: 2500 },
+    };
+    const result = parse(raw);
+    expect(result.warnings).toEqual([]);
+    expect(result.config.discovery).toEqual({ enabled: false, ttlSeconds: 120, timeoutMs: 2500 });
+    expect(providerOf(result.config, "p").discoverModels).toBe(false);
+  });
 });
 
 describe("parseConfig unknown-key warnings", () => {
@@ -178,6 +192,12 @@ describe("parseConfig unknown-key warnings", () => {
     const result = parse({ auth: AUTH, fallbacks: { x: ["y"] } });
     expect(result.warnings).toEqual(['Unsupported config key "fallbacks" ignored.']);
     expect(result.config.auth.apiKeys).toEqual(["downstream-key"]);
+  });
+
+  test("warns about unknown discovery keys and ignores them", () => {
+    const result = parse({ auth: AUTH, discovery: { enabled: true, extra: 1 } });
+    expect(result.warnings).toEqual(['Unsupported config key "discovery.extra" ignored.']);
+    expect(result.config.discovery?.enabled).toBe(true);
   });
 });
 
@@ -339,6 +359,12 @@ describe("parseConfig invalid provider options", () => {
       "providers.p.api_key_env must be a string",
     );
   });
+
+  test("rejects non-boolean discover_models", () => {
+    expect(
+      configError(() => parse(rawProvider({ kind: "google", discover_models: "yes" }))).message,
+    ).toBe("providers.p.discover_models must be a boolean");
+  });
 });
 
 describe("parseConfig invalid model values", () => {
@@ -405,6 +431,33 @@ describe("parseConfig invalid responses values", () => {
       expect(
         configError(() => parse({ auth: AUTH, responses: { max_entries: maxEntries } })).message,
       ).toBe("responses.max_entries must be a positive integer");
+    }
+  });
+});
+
+describe("parseConfig invalid discovery values", () => {
+  test("rejects malformed discovery tables and invalid values", () => {
+    expect(configError(() => parse({ auth: AUTH, discovery: "x" })).message).toBe(
+      "discovery must be a table/object",
+    );
+    expect(configError(() => parse({ auth: AUTH, discovery: { enabled: "yes" } })).message).toBe(
+      "discovery.enabled must be a boolean",
+    );
+    expect(configError(() => parse({ auth: AUTH, discovery: { ttl_seconds: "5" } })).message).toBe(
+      "discovery.ttl_seconds must be a number",
+    );
+    for (const ttl of [-1, 1.5]) {
+      expect(
+        configError(() => parse({ auth: AUTH, discovery: { ttl_seconds: ttl } })).message,
+      ).toBe("discovery.ttl_seconds must be a non-negative integer");
+    }
+    expect(configError(() => parse({ auth: AUTH, discovery: { timeout_ms: "5" } })).message).toBe(
+      "discovery.timeout_ms must be a number",
+    );
+    for (const timeout of [0, -5]) {
+      expect(
+        configError(() => parse({ auth: AUTH, discovery: { timeout_ms: timeout } })).message,
+      ).toBe("discovery.timeout_ms must be a positive number");
     }
   });
 });

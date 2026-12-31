@@ -36,7 +36,8 @@ running it.
 - `src/downstream/`: downstream API parsing/formatting (`chat`, `responses`,
   `embeddings`, `models`).
 - `src/config/`: TOML config parsing and validation.
-- `src/routing/`: model alias / `provider/model` resolution.
+- `src/routing/`: model alias / `provider/model` resolution and upstream model
+  list discovery (`discovery.ts`).
 - `src/responses/store.ts`: in-memory Responses conversation state.
 - `src/server/`: SSE, upstream HTTP, response helpers, logging.
 - `src/app.ts`, `src/index.ts`: Hono app and CLI entry point.

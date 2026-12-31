@@ -14,6 +14,7 @@ import { GatewayError, badRequest, toGatewayError, unauthorized } from "./errors
 import { createResponseAccumulator, responseToAssistantMessage } from "./ir/accumulate";
 import type { IRRequest, IRStreamEvent } from "./ir/types";
 import { ResponseStore } from "./responses/store";
+import { ModelDiscovery } from "./routing/discovery";
 import { createResolvedTarget, listModelIds, resolveModel } from "./routing/resolve";
 import type { ResolvedTarget, RouteTarget } from "./routing/types";
 import { createLogger, type Logger } from "./server/log";
@@ -34,6 +35,7 @@ interface Deps {
   config: Config;
   env: Readonly<Record<string, string | undefined>>;
   store: ResponseStore;
+  discovery: ModelDiscovery;
   now: () => number;
   logger: Logger;
 }
@@ -242,13 +244,17 @@ async function handleEmbeddings(c: Context, deps: Deps): Promise<Response> {
   return jsonResponse(formatEmbeddingsResponse(response, { model: parsed.model }));
 }
 
-function handleModels(deps: Deps): Response {
-  return jsonResponse(formatModelsResponse(listModelIds(deps.config), nowSeconds(deps)));
+async function handleModels(deps: Deps): Promise<Response> {
+  const discovered = await deps.discovery.list();
+  return jsonResponse(
+    formatModelsResponse(listModelIds(deps.config, discovered), nowSeconds(deps)),
+  );
 }
 
 export function createApp(options: AppOptions): Hono {
   const env = options.env ?? process.env;
   const now = options.now ?? Date.now;
+  const logger = options.logger ?? createLogger();
   const store =
     options.store ??
     new ResponseStore({
@@ -256,12 +262,19 @@ export function createApp(options: AppOptions): Hono {
       maxEntries: options.config.responses.maxEntries,
       now,
     });
+  const discovery = new ModelDiscovery({
+    config: options.config,
+    env,
+    now,
+    logger,
+  });
   const deps: Deps = {
     config: options.config,
     env,
     store,
+    discovery,
     now,
-    logger: options.logger ?? createLogger(),
+    logger,
   };
   const app = new Hono();
   app.get("/healthz", () => jsonResponse({ status: "ok", service: "modelmadoguchi" }));

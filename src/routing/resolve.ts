@@ -77,8 +77,12 @@ export function missingApiKeyWarnings(
   return warnings;
 }
 
-/** Model ids advertised by GET /v1/models: aliases plus their direct targets. */
-export function listModelIds(config: Config): string[] {
+/**
+ * Model ids advertised by GET /v1/models: configured aliases, their direct
+ * targets, then upstream-discovered ids. Order is preserved and duplicates are
+ * removed.
+ */
+export function listModelIds(config: Config, discovered: readonly string[] = []): string[] {
   const ids: string[] = [];
   const seen = new Set<string>();
   const add = (id: string): void => {
@@ -88,5 +92,6 @@ export function listModelIds(config: Config): string[] {
   };
   for (const alias of Object.keys(config.models)) add(alias);
   for (const model of Object.values(config.models)) add(model.target);
+  for (const id of discovered) add(id);
   return ids;
 }

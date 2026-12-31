@@ -3,6 +3,7 @@ import { parseJson } from "../../src/util/json";
 export interface RecordedRequest {
   method: string;
   path: string;
+  query: string;
   headers: Headers;
   rawBody: string;
   body: unknown;
@@ -24,9 +25,11 @@ export function startMockServer(handler: MockHandler): MockServer {
     port: 0,
     async fetch(request) {
       const rawBody = await request.text();
+      const url = new URL(request.url);
       const recorded: RecordedRequest = {
         method: request.method,
-        path: new URL(request.url).pathname,
+        path: url.pathname,
+        query: url.search,
         headers: request.headers,
         rawBody,
         body: parseJson(rawBody),
