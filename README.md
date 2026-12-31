@@ -89,6 +89,12 @@ curl http://127.0.0.1:8787/v1/embeddings \
 Configuration is TOML. See [`modelmadoguchi.example.toml`](modelmadoguchi.example.toml)
 for a complete example. `modelmadoguchi.toml` is gitignored.
 
+The configuration JSON Schema is generated and committed as
+[`modelmadoguchi.schema.json`](modelmadoguchi.schema.json). Editors with TOML
+language-server support pick it up from the `#:schema` directive in
+[`modelmadoguchi.example.toml`](modelmadoguchi.example.toml). Run
+`bun run schema` after changing the config schema.
+
 ```toml
 [server]
 host = "127.0.0.1"
@@ -211,12 +217,17 @@ dev shell uses the same nixpkgs Bun version as the build.
 ## Development
 
 ```sh
-bun run lint        # biome lint .
-bun run format      # biome format --write .
-bun run typecheck   # bun check
-bun test            # bun test
-bun run verify      # lint + typecheck + test
+bun run lint          # biome lint .
+bun run format        # biome format --write .
+bun run typecheck     # bun check
+bun test              # bun test
+bun run schema        # regenerate modelmadoguchi.schema.json
+bun run schema:check  # verify the committed schema is current
+bun run verify        # lint + typecheck + test
 ```
+
+CI regenerates the schema on main and auto-merges the update after `ci` passes
+(`.github/workflows/update-schema.yml`).
 
 Biome is configured with strict rules (function length, cognitive complexity,
 parameter count, nesting, no `any`, no non-null assertions, no unsafe casts,

@@ -1,8 +1,29 @@
 import { isRecord } from "../util/json";
 
-export type ProviderKind = "openai-chat" | "openai-responses" | "anthropic" | "google";
+export const PROVIDER_KINDS = ["openai-chat", "openai-responses", "anthropic", "google"] as const;
 
-export type MaxTokensField = "max_tokens" | "max_completion_tokens";
+export type ProviderKind = (typeof PROVIDER_KINDS)[number];
+
+export const MAX_TOKENS_FIELDS = ["max_tokens", "max_completion_tokens"] as const;
+
+export type MaxTokensField = (typeof MAX_TOKENS_FIELDS)[number];
+
+export const CONFIG_KEYS = {
+  root: ["server", "auth", "providers", "models", "responses", "discovery"],
+  server: ["host", "port"],
+  auth: ["api_keys"],
+  responses: ["ttl_seconds", "max_entries"],
+  discovery: ["enabled", "ttl_seconds", "timeout_ms"],
+  model: ["target"],
+  providerCommon: ["kind", "base_url", "api_key_env", "headers", "timeout_ms", "discover_models"],
+} as const;
+
+export const PROVIDER_OPTION_KEYS: Readonly<Record<ProviderKind, readonly string[]>> = {
+  "openai-chat": ["max_tokens_field"],
+  "openai-responses": [],
+  anthropic: ["anthropic_version", "send_sampling_params", "default_max_tokens"],
+  google: [],
+};
 
 export interface ProviderConfig {
   name: string;
@@ -93,13 +114,30 @@ const DEFAULT_BASE_URLS: Readonly<Record<ProviderKind, string>> = {
   google: "https://generativelanguage.googleapis.com/v1beta",
 };
 
+export const CONFIG_DEFAULTS = {
+  server: { host: DEFAULT_HOST, port: DEFAULT_PORT },
+  responses: {
+    ttlSeconds: DEFAULT_RESPONSES_TTL_SECONDS,
+    maxEntries: DEFAULT_RESPONSES_MAX_ENTRIES,
+  },
+  discovery: { ...DEFAULT_DISCOVERY_CONFIG },
+  provider: {
+    baseUrls: DEFAULT_BASE_URLS,
+    timeoutMs: DEFAULT_TIMEOUT_MS,
+    discoverModels: true,
+    maxTokensField: DEFAULT_MAX_TOKENS_FIELD,
+    anthropicVersion: DEFAULT_ANTHROPIC_VERSION,
+    sendSamplingParams: true,
+    defaultMaxTokens: DEFAULT_ANTHROPIC_MAX_TOKENS,
+  },
+} as const;
+
 export function isProviderKind(value: string): value is ProviderKind {
-  return (
-    value === "openai-chat" ||
-    value === "openai-responses" ||
-    value === "anthropic" ||
-    value === "google"
-  );
+  return PROVIDER_KINDS.some((kind) => kind === value);
+}
+
+function isMaxTokensField(value: string): value is MaxTokensField {
+  return MAX_TOKENS_FIELDS.some((field) => field === value);
 }
 
 function expectRecord(value: unknown, path: string): Record<string, unknown> {
@@ -199,7 +237,7 @@ function normalizeBaseUrl(baseUrl: string): string {
 function parseServer(value: unknown, warnings: string[]): ServerConfig {
   if (value === undefined) return { host: DEFAULT_HOST, port: DEFAULT_PORT };
   const record = expectRecord(value, "server");
-  warnUnknown(record, ["host", "port"], "server", warnings);
+  warnUnknown(record, CONFIG_KEYS.server, "server", warnings);
   const host = optionalString(record, "host", "server") ?? DEFAULT_HOST;
   const port = optionalNumber(record, "port", "server") ?? DEFAULT_PORT;
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
@@ -216,7 +254,7 @@ function parseAuth(
   let configKeys: string[] = [];
   if (value !== undefined) {
     const record = expectRecord(value, "auth");
-    warnUnknown(record, ["api_keys"], "auth", warnings);
+    warnUnknown(record, CONFIG_KEYS.auth, "auth", warnings);
     const keys = optionalStringArray(record, "api_keys", "auth");
     if (keys !== undefined) {
       configKeys = keys.map((key) => key.trim()).filter((key) => key.length > 0);
@@ -233,12 +271,8 @@ function parseAuth(
   return { apiKeys: envKeys.length > 0 ? envKeys : configKeys };
 }
 
-function providerSpecificKeys(kind: ProviderKind): string[] {
-  if (kind === "openai-chat") return ["max_tokens_field"];
-  if (kind === "anthropic") {
-    return ["anthropic_version", "send_sampling_params", "default_max_tokens"];
-  }
-  return [];
+function providerSpecificKeys(kind: ProviderKind): readonly string[] {
+  return PROVIDER_OPTION_KEYS[kind];
 }
 
 function parseAnthropicOptions(
@@ -266,7 +300,7 @@ function parseOpenAIChatOptions(
 ): void {
   const field = optionalString(record, "max_tokens_field", path);
   if (field === undefined) return;
-  if (field !== "max_tokens" && field !== "max_completion_tokens") {
+  if (!isMaxTokensField(field)) {
     throw new ConfigError(
       `${path}.max_tokens_field must be "max_tokens" or "max_completion_tokens"`,
     );
@@ -287,15 +321,7 @@ function parseProvider(name: string, value: unknown, warnings: string[]): Provid
   const kind = kindRaw;
   warnUnknown(
     record,
-    [
-      "kind",
-      "base_url",
-      "api_key_env",
-      "headers",
-      "timeout_ms",
-      "discover_models",
-      ...providerSpecificKeys(kind),
-    ],
+    [...CONFIG_KEYS.providerCommon, ...providerSpecificKeys(kind)],
     path,
     warnings,
   );
@@ -349,7 +375,7 @@ function parseModels(
     const path = `models.${alias}`;
     if (alias.trim().length === 0) throw new ConfigError("Model alias must not be empty");
     const modelRecord = expectRecord(rawModel, path);
-    warnUnknown(modelRecord, ["target"], path, warnings);
+    warnUnknown(modelRecord, CONFIG_KEYS.model, path, warnings);
     const target = optionalString(modelRecord, "target", path);
     if (target === undefined || target.trim().length === 0) {
       throw new ConfigError(`${path}.target is required`);
@@ -380,7 +406,7 @@ function parseResponses(value: unknown, warnings: string[]): ResponsesStateConfi
     return { ttlSeconds: DEFAULT_RESPONSES_TTL_SECONDS, maxEntries: DEFAULT_RESPONSES_MAX_ENTRIES };
   }
   const record = expectRecord(value, "responses");
-  warnUnknown(record, ["ttl_seconds", "max_entries"], "responses", warnings);
+  warnUnknown(record, CONFIG_KEYS.responses, "responses", warnings);
   const ttlSeconds =
     optionalNumber(record, "ttl_seconds", "responses") ?? DEFAULT_RESPONSES_TTL_SECONDS;
   const maxEntries =
@@ -397,7 +423,7 @@ function parseResponses(value: unknown, warnings: string[]): ResponsesStateConfi
 function parseDiscovery(value: unknown, warnings: string[]): DiscoveryConfig {
   if (value === undefined) return { ...DEFAULT_DISCOVERY_CONFIG };
   const record = expectRecord(value, "discovery");
-  warnUnknown(record, ["enabled", "ttl_seconds", "timeout_ms"], "discovery", warnings);
+  warnUnknown(record, CONFIG_KEYS.discovery, "discovery", warnings);
   const enabled =
     optionalBoolean(record, "enabled", "discovery") ?? DEFAULT_DISCOVERY_CONFIG.enabled;
   const ttlSeconds =
@@ -417,12 +443,7 @@ export function parseConfig(raw: unknown, options: ParseConfigOptions = {}): Con
   const env = options.env ?? process.env;
   const warnings: string[] = [];
   const root = expectRecord(raw, "config");
-  warnUnknown(
-    root,
-    ["server", "auth", "providers", "models", "responses", "discovery"],
-    "",
-    warnings,
-  );
+  warnUnknown(root, CONFIG_KEYS.root, "", warnings);
   const server = parseServer(root.server, warnings);
   const auth = parseAuth(root.auth, env, warnings);
   const providers = parseProviders(root.providers, warnings);

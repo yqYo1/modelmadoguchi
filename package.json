@@ -13,6 +13,8 @@
     "lint": "biome lint .",
     "format": "biome format --write .",
     "typecheck": "bun check",
+    "schema": "bun run src/config/generate-schema.ts",
+    "schema:check": "bun run src/config/generate-schema.ts --check",
     "verify": "bun run lint && bun run typecheck && bun test"
   },
   "dependencies": {

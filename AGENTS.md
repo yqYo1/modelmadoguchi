@@ -17,6 +17,8 @@ bun run lint                # biome lint .
 bun run format              # biome format --write .
 bun run typecheck           # bun check
 bun test                    # bun test
+bun run schema              # regenerate modelmadoguchi.schema.json
+bun run schema:check        # verify the committed schema is current
 bun run verify              # lint + typecheck + test
 nix fmt                     # all formatters (Nix, TOML, TS/JS/JSON/MD/YAML, ...)
 nix flake check             # formatting, lint, typecheck, test, build
@@ -51,6 +53,14 @@ Unknown or not-yet-supported config keys must be **ignored with a warning** and
 the server must still start. Do not reject unknown config keys. Supported keys
 with invalid values are startup errors. Do not add config keys for
 not-yet-implemented features (fallback routing is currently architecture-only).
+
+## Generated config schema
+
+`modelmadoguchi.schema.json` is generated from `src/config/json-schema.ts` by
+`src/config/generate-schema.ts`; never edit it by hand. Run `bun run schema`
+after changing the config parser or schema builder. CI
+(`.github/workflows/update-schema.yml`) regenerates the schema on main and
+auto-merges the update after `ci` passes.
 
 ## Lint and type rules
 
