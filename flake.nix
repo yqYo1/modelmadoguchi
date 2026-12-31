@@ -58,7 +58,8 @@
           };
 
           # `nix flake check` runs every gate: the artifact itself, formatting,
-          # lint, typecheck, tests, and a smoke run of the compiled binary.
+          # lint, typecheck, tests, config schema generation and TOML lint, and
+          # a smoke run of the compiled binary.
           checks = {
             default = package;
             # Use the filtered project source rather than `self`: in a git
@@ -69,6 +70,7 @@
               lint
               typecheck
               test
+              schema
               tombi
               smoke
               ;

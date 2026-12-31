@@ -1,3 +1,4 @@
+#:schema ./modelmadoguchi.schema.json
 # ModelMadoguchi example configuration.
 #
 # Copy this file to `modelmadoguchi.toml` (gitignored), then edit it.

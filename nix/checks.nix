@@ -61,10 +61,20 @@ in
     bun check
   '';
 
+  # Check that a fresh config schema can be generated. This deliberately does
+  # not compare against the committed modelmadoguchi.schema.json; main updates
+  # that file automatically.
+  schema = mkCheck "schema" [ bun ] ''
+    bun run schema
+  '';
+
   # treefmt runs `tombi format`; linting the TOML configs is a separate gate.
   # The check tree contains only the project's own TOML files (no node_modules,
-  # no local modelmadoguchi.toml).
-  tombi = mkCheck "tombi" [ tombi ] ''
+  # no local modelmadoguchi.toml). Regenerate the schema first so the example's
+  # `#:schema` directive validates against the newly generated schema instead of
+  # the possibly stale committed file.
+  tombi = mkCheck "tombi" [ bun tombi ] ''
+    bun run schema
     find . -name '*.toml' -exec tombi lint --offline {} +
   '';
 
