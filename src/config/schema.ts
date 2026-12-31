@@ -11,6 +11,8 @@ export interface ProviderConfig {
   apiKeyEnv?: string;
   headers: Record<string, string>;
   timeoutMs: number;
+  /** Whether GET /v1/models may query this provider's /models endpoint. Defaults to true. */
+  discoverModels?: boolean;
   maxTokensField: MaxTokensField;
   anthropicVersion: string;
   sendSamplingParams: boolean;
@@ -36,12 +38,20 @@ export interface ResponsesStateConfig {
   maxEntries: number;
 }
 
+export interface DiscoveryConfig {
+  enabled: boolean;
+  /** 0 disables caching so every GET /v1/models reflects upstream changes. */
+  ttlSeconds: number;
+  timeoutMs: number;
+}
+
 export interface Config {
   server: ServerConfig;
   auth: AuthConfig;
   providers: Record<string, ProviderConfig>;
   models: Record<string, ModelConfig>;
   responses: ResponsesStateConfig;
+  discovery?: DiscoveryConfig;
 }
 
 export interface ConfigParseResult {
@@ -68,6 +78,13 @@ const DEFAULT_RESPONSES_MAX_ENTRIES = 1000;
 const DEFAULT_ANTHROPIC_VERSION = "2023-06-01";
 const DEFAULT_ANTHROPIC_MAX_TOKENS = 8192;
 const DEFAULT_MAX_TOKENS_FIELD: MaxTokensField = "max_completion_tokens";
+const DEFAULT_DISCOVERY_TIMEOUT_MS = 10_000;
+
+export const DEFAULT_DISCOVERY_CONFIG: DiscoveryConfig = {
+  enabled: true,
+  ttlSeconds: 0,
+  timeoutMs: DEFAULT_DISCOVERY_TIMEOUT_MS,
+};
 
 const DEFAULT_BASE_URLS: Readonly<Record<ProviderKind, string>> = {
   "openai-chat": "https://api.openai.com/v1",
@@ -270,7 +287,15 @@ function parseProvider(name: string, value: unknown, warnings: string[]): Provid
   const kind = kindRaw;
   warnUnknown(
     record,
-    ["kind", "base_url", "api_key_env", "headers", "timeout_ms", ...providerSpecificKeys(kind)],
+    [
+      "kind",
+      "base_url",
+      "api_key_env",
+      "headers",
+      "timeout_ms",
+      "discover_models",
+      ...providerSpecificKeys(kind),
+    ],
     path,
     warnings,
   );
@@ -280,6 +305,7 @@ function parseProvider(name: string, value: unknown, warnings: string[]): Provid
     baseUrl: normalizeBaseUrl(optionalString(record, "base_url", path) ?? DEFAULT_BASE_URLS[kind]),
     headers: optionalStringRecord(record, "headers", path) ?? {},
     timeoutMs: optionalNumber(record, "timeout_ms", path) ?? DEFAULT_TIMEOUT_MS,
+    discoverModels: true,
     maxTokensField: DEFAULT_MAX_TOKENS_FIELD,
     anthropicVersion: DEFAULT_ANTHROPIC_VERSION,
     sendSamplingParams: true,
@@ -290,6 +316,8 @@ function parseProvider(name: string, value: unknown, warnings: string[]): Provid
   }
   const apiKeyEnv = optionalString(record, "api_key_env", path);
   if (apiKeyEnv !== undefined) provider.apiKeyEnv = apiKeyEnv;
+  const discoverModels = optionalBoolean(record, "discover_models", path);
+  if (discoverModels !== undefined) provider.discoverModels = discoverModels;
   if (kind === "openai-chat") parseOpenAIChatOptions(record, path, provider);
   if (kind === "anthropic") parseAnthropicOptions(record, path, provider);
   return provider;
@@ -366,23 +394,48 @@ function parseResponses(value: unknown, warnings: string[]): ResponsesStateConfi
   return { ttlSeconds, maxEntries };
 }
 
+function parseDiscovery(value: unknown, warnings: string[]): DiscoveryConfig {
+  if (value === undefined) return { ...DEFAULT_DISCOVERY_CONFIG };
+  const record = expectRecord(value, "discovery");
+  warnUnknown(record, ["enabled", "ttl_seconds", "timeout_ms"], "discovery", warnings);
+  const enabled =
+    optionalBoolean(record, "enabled", "discovery") ?? DEFAULT_DISCOVERY_CONFIG.enabled;
+  const ttlSeconds =
+    optionalNumber(record, "ttl_seconds", "discovery") ?? DEFAULT_DISCOVERY_CONFIG.ttlSeconds;
+  const timeoutMs =
+    optionalNumber(record, "timeout_ms", "discovery") ?? DEFAULT_DISCOVERY_CONFIG.timeoutMs;
+  if (!Number.isInteger(ttlSeconds) || ttlSeconds < 0) {
+    throw new ConfigError("discovery.ttl_seconds must be a non-negative integer");
+  }
+  if (timeoutMs <= 0) {
+    throw new ConfigError("discovery.timeout_ms must be a positive number");
+  }
+  return { enabled, ttlSeconds, timeoutMs };
+}
+
 export function parseConfig(raw: unknown, options: ParseConfigOptions = {}): ConfigParseResult {
   const env = options.env ?? process.env;
   const warnings: string[] = [];
   const root = expectRecord(raw, "config");
-  warnUnknown(root, ["server", "auth", "providers", "models", "responses"], "", warnings);
+  warnUnknown(
+    root,
+    ["server", "auth", "providers", "models", "responses", "discovery"],
+    "",
+    warnings,
+  );
   const server = parseServer(root.server, warnings);
   const auth = parseAuth(root.auth, env, warnings);
   const providers = parseProviders(root.providers, warnings);
   const models = parseModels(root.models, providers, warnings);
   const responses = parseResponses(root.responses, warnings);
+  const discovery = parseDiscovery(root.discovery, warnings);
   if (auth.apiKeys.length === 0) {
     throw new ConfigError(
       "No downstream API keys configured. Set [auth] api_keys or MODELMADOGUCHI_API_KEYS.",
     );
   }
   return {
-    config: { server, auth, providers, models, responses },
+    config: { server, auth, providers, models, responses, discovery },
     warnings,
   };
 }

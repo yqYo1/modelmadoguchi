@@ -99,6 +99,28 @@ describe("sendUpstream requests", () => {
     expect(recorded?.headers.get("content-type")).toBe("application/json");
     expect(recorded?.rawBody).toBe('{"hello":"world"}');
   });
+
+  test("sends GET requests without a body when method is GET", async () => {
+    const server = mockServer(() => jsonResponse({ data: [] }));
+    const handle = await sendUpstream(
+      stubAdapter(),
+      makeTarget(server.url),
+      {
+        method: "GET",
+        url: `${server.url}/models`,
+        headers: { "x-test": "1" },
+        body: "",
+      },
+      sendOptions(),
+    );
+    expect(handle.response.status).toBe(200);
+    handle.cleanup();
+    const recorded = server.requests[0];
+    expect(recorded?.method).toBe("GET");
+    expect(recorded?.path).toBe("/models");
+    expect(recorded?.rawBody).toBe("");
+    expect(recorded?.headers.get("x-test")).toBe("1");
+  });
 });
 
 describe("sendUpstream HTTP error mapping", () => {

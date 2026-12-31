@@ -10,9 +10,16 @@ import type {
 import type { ResolvedTarget } from "../routing/types";
 
 export interface UpstreamRequest {
+  method?: "GET" | "POST";
   url: string;
   headers: Record<string, string>;
   body: string;
+}
+
+export interface UpstreamModelsPage {
+  models: string[];
+  /** Opaque cursor for the next page; undefined when this is the last page. */
+  nextPageToken?: string;
 }
 
 export interface UpstreamAdapter {
@@ -30,4 +37,6 @@ export interface UpstreamAdapter {
   parseError(status: number, json: unknown, rawText: string): GatewayError;
   buildEmbeddingRequest?(target: ResolvedTarget, request: IREmbeddingRequest): UpstreamRequest;
   parseEmbeddingResponse?(json: unknown, request: IREmbeddingRequest): IREmbeddingResponse;
+  buildModelsRequest?(target: ResolvedTarget, pageToken?: string): UpstreamRequest;
+  parseModelsResponse?(json: unknown): UpstreamModelsPage;
 }

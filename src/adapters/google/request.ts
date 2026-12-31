@@ -33,7 +33,7 @@ const THINKING_LEVELS: Readonly<Record<string, string>> = {
   max: "XHIGH",
 };
 
-function normalizeModelId(model: string): string {
+export function normalizeGoogleModelId(model: string): string {
   return model.replace(/^(?:models\/)+/, "");
 }
 
@@ -231,13 +231,16 @@ function buildGeneratePayload(request: IRRequest): GooglePart {
 }
 
 function buildUrl(baseUrl: string, model: string, stream: boolean): string {
-  const encoded = encodeURIComponent(normalizeModelId(model));
+  const encoded = encodeURIComponent(normalizeGoogleModelId(model));
   const base = baseUrl.replace(/\/+$/, "");
   if (stream) return `${base}/models/${encoded}:streamGenerateContent?alt=sse`;
   return `${base}/models/${encoded}:generateContent`;
 }
 
-function buildHeaders(target: ResolvedTarget, stream: boolean): Record<string, string> {
+export function buildGoogleHeaders(
+  target: ResolvedTarget,
+  stream: boolean,
+): Record<string, string> {
   const headers: Record<string, string> = { ...target.provider.headers };
   if (target.apiKey !== undefined && target.apiKey.length > 0) {
     headers["x-goog-api-key"] = target.apiKey;
@@ -258,7 +261,7 @@ export function buildGoogleRequest(
 ): UpstreamRequest {
   return {
     url: buildUrl(target.provider.baseUrl, request.model, options.stream),
-    headers: buildHeaders(target, options.stream),
+    headers: buildGoogleHeaders(target, options.stream),
     body: JSON.stringify(buildGeneratePayload(request)),
   };
 }
@@ -267,7 +270,7 @@ export function buildGoogleEmbeddingRequest(
   target: ResolvedTarget,
   request: IREmbeddingRequest,
 ): UpstreamRequest {
-  const model = normalizeModelId(target.model);
+  const model = normalizeGoogleModelId(target.model);
   const encoded = encodeURIComponent(model);
   const baseUrl = target.provider.baseUrl.replace(/\/+$/, "");
   const single = request.input.length === 1 ? request.input[0] : undefined;
@@ -276,7 +279,7 @@ export function buildGoogleEmbeddingRequest(
     if (request.dimensions !== undefined) body.outputDimensionality = request.dimensions;
     return {
       url: `${baseUrl}/models/${encoded}:embedContent`,
-      headers: buildHeaders(target, false),
+      headers: buildGoogleHeaders(target, false),
       body: JSON.stringify(body),
     };
   }
@@ -287,7 +290,7 @@ export function buildGoogleEmbeddingRequest(
   });
   return {
     url: `${baseUrl}/models/${encoded}:batchEmbedContents`,
-    headers: buildHeaders(target, false),
+    headers: buildGoogleHeaders(target, false),
     body: JSON.stringify({ requests }),
   };
 }

@@ -34,12 +34,14 @@ export async function sendUpstream(
   const signal = AbortSignal.any([options.signal, timeoutController.signal]);
   let response: Response;
   try {
-    response = await fetch(request.url, {
-      method: "POST",
+    const method = request.method ?? "POST";
+    const init: RequestInit = {
+      method,
       headers: request.headers,
-      body: request.body,
       signal,
-    });
+    };
+    if (method !== "GET") init.body = request.body;
+    response = await fetch(request.url, init);
   } catch (error) {
     clearTimeout(timer);
     if (options.signal.aborted) {
