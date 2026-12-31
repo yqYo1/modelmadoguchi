@@ -2,12 +2,6 @@
 
 A small LLM/model reverse proxy for multi-provider routing, using Bun + Hono.
 
-- Runtime: Bun + TypeScript
-- Framework: Hono
-- Tooling: Nix (flake-parts + treefmt-nix), Biome, TOML config
-- Status: initial MVP
-- License: [MIT](LICENSE)
-
 ## What it does
 
 ModelMadoguchi exposes OpenAI-compatible HTTP APIs to clients and translates
