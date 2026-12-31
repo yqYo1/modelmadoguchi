@@ -228,8 +228,11 @@ bun run schema:check  # verify the committed schema is current
 bun run verify        # lint + typecheck + test
 ```
 
-CI regenerates the schema on main and auto-merges the update after `ci` passes
-(`.github/workflows/update-schema.yml`).
+CI generates the schema and validates the TOML files (including the example)
+against it, but does not require the committed schema to be updated in pull
+requests. On main, changes to config definitions trigger
+`.github/workflows/update-schema.yml`, which regenerates and auto-merges the
+schema update after `ci` passes.
 
 Biome is configured with strict rules (function length, cognitive complexity,
 parameter count, nesting, no `any`, no non-null assertions, no unsafe casts,

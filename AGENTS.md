@@ -18,10 +18,10 @@ bun run format              # biome format --write .
 bun run typecheck           # bun check
 bun test                    # bun test
 bun run schema              # regenerate modelmadoguchi.schema.json locally
-bun run schema:check        # local check; CI does not gate on schema freshness
+bun run schema:check        # local check; CI does not gate on committed schema
 bun run verify              # lint + typecheck + test
 nix fmt                     # all formatters (Nix, TOML, TS/JS/JSON/MD/YAML, ...)
-nix flake check             # formatting, lint, typecheck, test, build
+nix flake check             # formatting, lint, typecheck, tests, schema, tombi, build
 nix build                   # compiled binary
 nix run . -- --help         # run the artifact
 ```
@@ -70,11 +70,14 @@ not-yet-implemented features (fallback routing is currently architecture-only).
 - Keep config field definitions under `src/config/` so the path filter of
   `.github/workflows/update-schema.yml` triggers. Update the workflow paths if
   the definitions move.
-- Do not add a CI gate that fails when `modelmadoguchi.schema.json` is stale.
-  PRs need not regenerate the schema. On pushes to `main` that touch config
-  definitions, `.github/workflows/update-schema.yml` regenerates the schema,
-  auto-merges the update after `ci` passes, and verifies `ci` on `main`.
-  `bun run schema` / `bun run schema:check` are local conveniences only.
+- CI checks that a fresh schema can be generated (the `schema` flake check) and
+  validates TOML files including the example against that freshly generated
+  schema (the `tombi` flake check). It does not require or compare the committed
+  `modelmadoguchi.schema.json`; PRs need not regenerate it. On pushes to `main`
+  that touch config definitions, `.github/workflows/update-schema.yml`
+  regenerates the schema, auto-merges the update after `ci` passes, and
+  verifies `ci` on `main`. `bun run schema` / `bun run schema:check` are local
+  conveniences only.
 
 ## Lint and type rules
 

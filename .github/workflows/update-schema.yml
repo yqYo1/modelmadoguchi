@@ -62,9 +62,7 @@ jobs:
           # run, so a waiting update does not go BEHIND while main advances.
           git checkout -B "$branch" origin/main
           nix develop --accept-flake-config --command bun run schema
-          # PR CI intentionally does not gate on the committed schema being
-          # current, so validate the example against the freshly generated
-          # schema here instead.
+          # Validate the example against the freshly generated schema.
           nix develop --accept-flake-config --command \
             tombi lint --offline modelmadoguchi.example.toml
           if [ -z "$(git status --porcelain -- modelmadoguchi.schema.json)" ]; then
