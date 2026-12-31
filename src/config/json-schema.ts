@@ -1,14 +1,8 @@
+// Generic JSON Schema converter for src/config/spec.ts. Keep field metadata
+// and field-specific rules in spec.ts so config changes never require edits
+// here.
 import { isRecord } from "../util/json";
-import {
-  MODEL_DESCRIPTION,
-  MODEL_FIELDS,
-  PROVIDER_DESCRIPTION,
-  PROVIDER_FIELDS,
-  ROOT_SECTIONS,
-  type FieldSpec,
-  type FieldType,
-  type MapSectionSpec,
-} from "./spec";
+import { ROOT_SECTIONS, type FieldSpec, type FieldType, type MapSectionSpec } from "./spec";
 
 export const CONFIG_SCHEMA_FILE = "modelmadoguchi.schema.json";
 
@@ -95,12 +89,9 @@ export function buildConfigSchema(): JsonSchema {
     if (section.kind === "object") {
       properties[section.key] = schemaRef(section.key);
       defs[section.key] = objectSchema(section.description, section.fields);
-    } else if (section.kind === "providers") {
-      properties[section.key] = mapSchema(section, "provider");
-      defs.provider = objectSchema(PROVIDER_DESCRIPTION, PROVIDER_FIELDS);
     } else {
-      properties[section.key] = mapSchema(section, "model");
-      defs.model = objectSchema(MODEL_DESCRIPTION, MODEL_FIELDS);
+      properties[section.key] = mapSchema(section, section.valueRef);
+      defs[section.valueRef] = objectSchema(section.itemDescription, section.itemFields);
     }
   }
   return {

@@ -70,9 +70,13 @@ export interface ObjectSectionSpec {
 
 export interface MapSectionSpec {
   key: string;
-  kind: "providers" | "models";
+  kind: "map";
   description: string;
   propertyNames: { type: "string"; minLength: number; pattern?: string };
+  /** `$defs` name for the map value schema. */
+  valueRef: string;
+  itemDescription: string;
+  itemFields: readonly FieldSpec[];
 }
 
 export type RootSectionSpec = ObjectSectionSpec | MapSectionSpec;
@@ -278,10 +282,10 @@ export const DISCOVERY_FIELDS: readonly FieldSpec[] = [
   },
 ];
 
-export const PROVIDER_DESCRIPTION =
+const PROVIDER_DESCRIPTION =
   "An upstream provider. Keys that do not apply to the provider kind are ignored with a warning.";
 
-export const MODEL_DESCRIPTION = "A model alias definition.";
+const MODEL_DESCRIPTION = "A model alias definition.";
 
 export const ROOT_SECTIONS: readonly RootSectionSpec[] = [
   {
@@ -299,15 +303,21 @@ export const ROOT_SECTIONS: readonly RootSectionSpec[] = [
   },
   {
     key: "providers",
-    kind: "providers",
+    kind: "map",
     description: "Upstream providers keyed by provider name (non-empty, no '/').",
     propertyNames: { type: "string", minLength: 1, pattern: "^[^/]+$" },
+    valueRef: "provider",
+    itemDescription: PROVIDER_DESCRIPTION,
+    itemFields: PROVIDER_FIELDS,
   },
   {
     key: "models",
-    kind: "models",
+    kind: "map",
     description: 'Model aliases keyed by alias. An alias is usable as the request "model" value.',
     propertyNames: { type: "string", minLength: 1 },
+    valueRef: "model",
+    itemDescription: MODEL_DESCRIPTION,
+    itemFields: MODEL_FIELDS,
   },
   {
     key: "responses",

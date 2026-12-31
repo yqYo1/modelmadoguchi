@@ -17,8 +17,8 @@ bun run lint                # biome lint .
 bun run format              # biome format --write .
 bun run typecheck           # bun check
 bun test                    # bun test
-bun run schema              # regenerate modelmadoguchi.schema.json
-bun run schema:check        # verify the committed schema is current
+bun run schema              # regenerate modelmadoguchi.schema.json locally
+bun run schema:check        # local check; CI does not gate on schema freshness
 bun run verify              # lint + typecheck + test
 nix fmt                     # all formatters (Nix, TOML, TS/JS/JSON/MD/YAML, ...)
 nix flake check             # formatting, lint, typecheck, test, build
@@ -58,11 +58,23 @@ not-yet-implemented features (fallback routing is currently architecture-only).
 
 `modelmadoguchi.schema.json` is generated from the shared field definitions in
 `src/config/spec.ts` by `src/config/generate-schema.ts`; never edit it by hand.
-Add or change config fields in `src/config/spec.ts`: parser validation and the
-generated JSON Schema both derive from it (update typed config fields/consumers
-as needed), then run `bun run schema`. CI
-(`.github/workflows/update-schema.yml`) regenerates the schema on main and
-auto-merges the update after `ci` passes.
+
+- Config field metadata (keys, types, defaults, constraints, descriptions,
+  enums, and provider-kind applicability) lives only in `src/config/spec.ts`.
+  The parser (`src/config/schema.ts`) and the JSON Schema generator
+  (`src/config/json-schema.ts`) both consume it.
+- Add or change a config field by editing `src/config/spec.ts` (plus typed
+  config fields/mappings and consumers when the value is used at runtime).
+  Adding a field must not require editing `src/config/json-schema.ts`; keep
+  that file a generic spec-to-JSON-Schema converter.
+- Keep config field definitions under `src/config/` so the path filter of
+  `.github/workflows/update-schema.yml` triggers. Update the workflow paths if
+  the definitions move.
+- Do not add a CI gate that fails when `modelmadoguchi.schema.json` is stale.
+  PRs need not regenerate the schema. On pushes to `main` that touch config
+  definitions, `.github/workflows/update-schema.yml` regenerates the schema,
+  auto-merges the update after `ci` passes, and verifies `ci` on `main`.
+  `bun run schema` / `bun run schema:check` are local conveniences only.
 
 ## Lint and type rules
 

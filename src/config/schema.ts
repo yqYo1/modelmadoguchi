@@ -1,3 +1,5 @@
+// Config parser driven by the shared field definitions in spec.ts. Field
+// metadata and validation constraints belong there, not in this file.
 import { getString, isNumber, isRecord, readStringArray } from "../util/json";
 import {
   AUTH_FIELDS,

@@ -93,8 +93,9 @@ The configuration JSON Schema is generated from the shared field definitions in
 `src/config/spec.ts` and committed as
 [`modelmadoguchi.schema.json`](modelmadoguchi.schema.json). Editors with TOML
 language-server support pick it up from the `#:schema` directive in
-[`modelmadoguchi.example.toml`](modelmadoguchi.example.toml). Run
-`bun run schema` after changing `src/config/spec.ts`.
+[`modelmadoguchi.example.toml`](modelmadoguchi.example.toml). CI regenerates
+the schema on main after changes to `src/config/spec.ts`; run `bun run schema`
+locally to preview.
 
 ```toml
 [server]
