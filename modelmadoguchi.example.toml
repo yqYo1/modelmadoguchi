@@ -10,13 +10,14 @@ port = 8787
 
 [auth]
 # Downstream clients must send `Authorization: Bearer <key>`.
-# MODELMADOGUCHI_API_KEYS (comma-separated) overrides this list.
+# At least one key is required.
+# MODELMADOGUCHI_API_KEYS (comma-separated, non-empty) overrides this list.
 api_keys = ["change-me-downstream-key"]
 
 [responses]
 # In-memory state for the Responses API `previous_response_id`.
-ttl_seconds = 3600
-max_entries = 1000
+ttl_seconds = 3600  # inactivity TTL (default: 3600)
+max_entries = 1000  # LRU capacity (default: 1000)
 
 [discovery]
 # Query each provider's /models endpoint so GET /v1/models also lists upstream
@@ -31,6 +32,8 @@ base_url = "https://api.openai.com/v1"
 api_key_env = "OPENAI_API_KEY"
 # max_tokens_field = "max_completion_tokens" # use "max_tokens" for older OpenAI-compatible servers
 # discover_models = true # set false if this provider has no GET /models endpoint
+# timeout_ms = 120000 # upstream request timeout (default: 120000)
+# headers = { "X-Custom-Header" = "value" } # literal values; avoid secrets in tracked files
 
 [providers.openai-responses]
 kind = "openai-responses"
