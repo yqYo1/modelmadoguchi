@@ -1,0 +1,62 @@
+# ModelMadoguchi example configuration.
+#
+# Copy this file to `modelmadoguchi.toml` (gitignored), then edit it.
+# Unsupported keys are reported as warnings and ignored; the server still starts.
+
+[server]
+host = "127.0.0.1"
+port = 8787
+
+[auth]
+# Downstream clients must send `Authorization: Bearer <key>`.
+# MODELMADOGUCHI_API_KEYS (comma-separated) overrides this list.
+api_keys = ["change-me-downstream-key"]
+
+[responses]
+# In-memory state for the Responses API `previous_response_id`.
+ttl_seconds = 3600
+max_entries = 1000
+
+[providers.openai]
+kind = "openai-chat"
+base_url = "https://api.openai.com/v1"
+api_key_env = "OPENAI_API_KEY"
+# max_tokens_field = "max_completion_tokens" # use "max_tokens" for older OpenAI-compatible servers
+
+[providers.openai-responses]
+kind = "openai-responses"
+base_url = "https://api.openai.com/v1"
+api_key_env = "OPENAI_API_KEY"
+
+[providers.anthropic]
+kind = "anthropic"
+base_url = "https://api.anthropic.com/v1"
+api_key_env = "ANTHROPIC_API_KEY"
+# anthropic_version = "2023-06-01"
+# send_sampling_params = true
+# default_max_tokens = 8192
+
+[providers.google]
+kind = "google"
+base_url = "https://generativelanguage.googleapis.com/v1beta"
+api_key_env = "GEMINI_API_KEY"
+
+[providers.local]
+kind = "openai-chat"
+base_url = "http://127.0.0.1:11434/v1"
+# api_key_env = "LOCAL_LLM_API_KEY" # optional; omit for no-auth local servers
+# max_tokens_field = "max_tokens"
+
+# Model aliases. A request's `model` can be an alias below or a direct
+# `provider/model` name such as `openai/gpt-4o-mini`.
+[models."fast"]
+target = "openai/gpt-4o-mini"
+
+[models."claude"]
+target = "anthropic/claude-sonnet-4-5"
+
+[models."gemini"]
+target = "google/gemini-2.5-flash"
+
+[models."local"]
+target = "local/qwen3"

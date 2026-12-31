@@ -1,0 +1,83 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
+  "files": {
+    "ignoreUnknown": false
+  },
+  "formatter": {
+    "enabled": true,
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 100
+  },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "double",
+      "semicolons": "always",
+      "trailingCommas": "all"
+    }
+  },
+  "linter": {
+    "enabled": true,
+    "domains": {
+      "types": "all"
+    },
+    "rules": {
+      "preset": "recommended",
+      "complexity": {
+        "noExcessiveCognitiveComplexity": {
+          "level": "error",
+          "options": { "maxAllowedComplexity": 15 }
+        },
+        "noExcessiveLinesPerFunction": {
+          "level": "error",
+          "options": { "maxLines": 60 }
+        },
+        "noExcessiveNestedCallbacks": {
+          "level": "error",
+          "options": { "max": 4 }
+        },
+        "useMaxParams": {
+          "level": "error",
+          "options": { "max": 6 }
+        },
+        "noUselessCatch": "error"
+      },
+      "nursery": {
+        "noExcessiveNestedBlocks": {
+          "level": "error",
+          "options": { "max": 4 }
+        },
+        "noFloatingPromises": "error",
+        "noMisusedPromises": "error",
+        "noBaseToString": "error",
+        "useAwaitThenable": "error",
+        "noUnsafeTypeAssertion": "error"
+      },
+      "suspicious": {
+        "noExplicitAny": "error",
+        "noEmptyBlockStatements": "error",
+        "noConsole": {
+          "level": "error",
+          "options": { "allow": ["error", "info", "warn"] }
+        }
+      },
+      "style": {
+        "noNonNullAssertion": "error",
+        "noParameterAssign": "error",
+        "useConst": "error"
+      },
+      "correctness": {
+        "noUnusedImports": "error",
+        "noUnusedVariables": "error"
+      }
+    }
+  },
+  "assist": {
+    "enabled": false
+  }
+}

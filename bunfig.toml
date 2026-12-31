@@ -1,0 +1,4 @@
+# Keep the dev `node_modules` layout identical to the Nix build, which
+# installs dependencies with `--linker=hoisted` in a fixed-output derivation.
+[install]
+linker = "hoisted"

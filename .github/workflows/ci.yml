@@ -1,0 +1,69 @@
+# CI for ModelMadoguchi: the Nix flake is the single source of truth for
+# formatting, lint, typecheck, tests, the compiled binary, and running it.
+#
+# Runs on pull requests and on main pushes. No gate is continue-on-error and
+# no step is skipped on failure.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  flake:
+    name: Nix flake checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: Flake check (formatting, lint, typecheck, tests, build, smoke)
+        run: |
+          set -euo pipefail
+          nix flake check \
+            --no-update-lock-file --no-write-lock-file --print-build-logs
+
+      - name: Run the built artifact
+        run: |
+          set -euo pipefail
+          nix run --no-update-lock-file --no-write-lock-file . -- --help
+
+      - name: Smoke-test the compiled server
+        run: |
+          set -euo pipefail
+          bin="$(nix build --no-link --print-out-paths \
+            --no-update-lock-file --no-write-lock-file .#default)/bin/modelmadoguchi"
+          config="$RUNNER_TEMP/ci.toml"
+          printf '[auth]\napi_keys = ["ci-key"]\n' > "$config"
+          "$bin" --config "$config" --host 127.0.0.1 --port 18080 \
+            > "$RUNNER_TEMP/server.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:18080/healthz; then
+              echo
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "server did not become healthy" >&2
+          cat "$RUNNER_TEMP/server.log" >&2
+          exit 1

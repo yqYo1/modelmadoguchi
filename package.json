@@ -1,0 +1,24 @@
+{
+  "name": "modelmadoguchi",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "module": "src/index.ts",
+  "description": "A small LLM/model reverse proxy for multi-provider routing",
+  "license": "MIT",
+  "scripts": {
+    "dev": "bun run --watch src/index.ts",
+    "start": "bun run src/index.ts",
+    "test": "bun test",
+    "lint": "biome lint .",
+    "format": "biome format --write .",
+    "typecheck": "bun check",
+    "verify": "bun run lint && bun run typecheck && bun test"
+  },
+  "dependencies": {
+    "hono": "^5.0.7"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.5.0"
+  }
+}

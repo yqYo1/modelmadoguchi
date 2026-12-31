@@ -1,0 +1,8 @@
+node_modules/
+.agent-notes/
+result
+result-*
+dist/
+coverage/
+modelmadoguchi.toml
+*.log
