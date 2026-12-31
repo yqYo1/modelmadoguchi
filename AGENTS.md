@@ -28,6 +28,15 @@ Run the narrowest relevant check first, then `bun run verify` and
 `nix flake check` before handing work back. Do not claim a check passed without
 running it.
 
+Dependency updates are automated by `.github/workflows/update-dependencies.yml`
+(daily and `workflow_dispatch`): it updates `flake.lock`, Bun dependencies
+within `package.json` ranges, the `node_modules` `outputHash` in `default.nix`,
+and SHA-pinned GitHub Actions within their current major version, then
+auto-merges after `ci` passes. When changing `bun.lock`, `package.json`, or the
+nixpkgs Bun version manually, recompute the `outputHash` with
+`scripts/update-dependencies.sh` (it forces a FOD build with a fake hash so a
+cached old output cannot hide the change) and run `nix flake check`.
+
 ## Architecture
 
 - `src/ir/`: provider-agnostic request/response/stream types and helpers.

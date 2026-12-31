@@ -176,6 +176,29 @@ The flake does not use bun2nix. A fixed-output derivation fetches the
 `bun.lock` dependency tree for the build, test, lint and typecheck checks; the
 dev shell uses the same nixpkgs Bun version as the build.
 
+## Dependency updates
+
+[`.github/workflows/update-dependencies.yml`](.github/workflows/update-dependencies.yml)
+runs daily and on `workflow_dispatch`. It:
+
+1. runs `nix flake update` for every input in `flake.lock`;
+2. runs `bun update --lockfile-only` for dependencies within the `package.json`
+   ranges;
+3. rebuilds the `node_modules` fixed-output derivation with a fake hash to
+   obtain the new `outputHash` for `default.nix`, then verifies the rebuild;
+4. moves SHA-pinned GitHub Actions in `.github/workflows/*.yml` to the newest
+   stable tag in their current major version.
+
+If anything changed, it opens or updates the
+`automation/update-dependencies` pull request, approves the `pull_request` `ci`
+run, waits for it to pass, and squash-merges it. If there is nothing to update,
+it closes the stale automation PR. Major Bun dependency and GitHub Actions
+updates remain manual.
+
+The update logic lives in
+[`scripts/update-dependencies.sh`](scripts/update-dependencies.sh) and
+[`scripts/update-action-pins.sh`](scripts/update-action-pins.sh).
+
 ## Development
 
 ```sh

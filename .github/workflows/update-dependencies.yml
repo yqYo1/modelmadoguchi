@@ -1,0 +1,225 @@
+# Update flake.lock, Bun dependencies, the node_modules fixed-output hash, and
+# SHA-pinned GitHub Actions, then merge once the pull_request CI passes.
+#
+# flake.lock and bun.lock are updated in one run because the nixpkgs Bun
+# version and the Bun dependency tree both feed the node_modules FOD hash in
+# default.nix. The script rebuilds that FOD, records any new hash, and only
+# then opens or updates the automation PR. A run with no change closes the
+# stale automation PR.
+#
+# The pull request is opened with GITHUB_TOKEN, so its pull_request runs start
+# in the action_required state; the job approves them, waits for the ci
+# workflow on the generated head, and squash-merges only after it passes. The
+# merge itself uses GITHUB_TOKEN, so no push-triggered ci run on main is
+# created; the workflow dispatches ci on main and waits for it instead.
+name: update-dependencies
+
+on:
+  schedule:
+    - cron: "17 3 * * *" # daily 03:17 UTC
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: update-dependencies
+  cancel-in-progress: false
+
+jobs:
+  update:
+    name: Update dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: Git identity
+        run: |
+          set -euo pipefail
+          git config user.name "yaYoi"
+          git config user.email "52419113+yqYo1@users.noreply.github.com"
+
+      - name: Update flake, Bun dependencies, FOD hash, and action pins
+        id: update
+        run: |
+          set -euo pipefail
+          branch=automation/update-dependencies
+          git fetch origin "+refs/heads/main:refs/remotes/origin/main"
+          # Rebuild the automation branch from the current default branch every
+          # run, so a waiting update does not go BEHIND while main advances.
+          git checkout -B "$branch" origin/main
+          chmod +x scripts/update-dependencies.sh scripts/update-action-pins.sh
+          bash scripts/update-dependencies.sh
+
+      - name: Open or update PR, wait for CI, and merge
+        if: steps.update.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          branch=automation/update-dependencies
+
+          push_branch() {
+            local remote_sha
+            remote_sha=$(git ls-remote origin "refs/heads/${branch}" | awk '{print $1}')
+            if [ -n "$remote_sha" ]; then
+              git push --force-with-lease="refs/heads/${branch}:${remote_sha}" \
+                origin "HEAD:refs/heads/${branch}"
+            else
+              git push origin "HEAD:refs/heads/${branch}"
+            fi
+          }
+
+          wait_for_ci() {
+            local sha="$1"
+            local approved_runs=" "
+            local state=""
+            local runs selected run_id status conclusion action_required pr_head
+            for _ in $(seq 1 240); do
+              pr_head=$(gh pr view "$pr" --json headRefOid --jq .headRefOid)
+              if [ "$pr_head" != "$sha" ]; then
+                echo "waiting for PR #${pr} to point at ${sha}"
+                sleep 10
+                continue
+              fi
+              runs=$(gh run list --workflow ci.yml --branch "$branch" \
+                --event pull_request --limit 20 \
+                --json databaseId,headSha,status,conclusion)
+              action_required=$(printf '%s' "$runs" | jq -r --arg sha "$sha" \
+                '.[] | select(.headSha == $sha and .conclusion == "action_required") | .databaseId')
+              for run_id in $action_required; do
+                case "$approved_runs" in
+                  *" $run_id "*) continue ;;
+                esac
+                echo "approving pull_request run ${run_id}"
+                gh api --method POST \
+                  "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}/approve" >/dev/null
+                approved_runs="${approved_runs}${run_id} "
+              done
+              selected=$(printf '%s' "$runs" | jq -c --arg sha "$sha" \
+                '[.[] | select(.headSha == $sha)] | sort_by(.databaseId) | last // null')
+              if [ "$selected" = "null" ]; then
+                sleep 10
+                continue
+              fi
+              run_id=$(printf '%s' "$selected" | jq -r .databaseId)
+              status=$(printf '%s' "$selected" | jq -r .status)
+              conclusion=$(printf '%s' "$selected" | jq -r .conclusion)
+              if [ "$conclusion" = "action_required" ]; then
+                sleep 5
+                continue
+              fi
+              if [ "$status" = "completed" ]; then
+                state="$conclusion"
+                break
+              fi
+              sleep 10
+            done
+            [ "$state" = "success" ]
+          }
+
+          git add -A -- flake.lock bun.lock package.json default.nix .github/workflows
+          if git diff --cached --quiet; then
+            echo "dependency update reported changes but nothing is staged" >&2
+            exit 1
+          fi
+          git commit -m "chore(deps): update dependencies"
+          push_branch
+
+          pr=$(gh pr list --head "$branch" --json number --jq '.[0].number // empty')
+          if [ -z "$pr" ]; then
+            url=$(gh pr create --head "$branch" --base main \
+              --title "chore(deps): update dependencies" \
+              --body "Automated update of \`flake.lock\`, Bun dependencies within the \`package.json\` ranges, the \`node_modules\` fixed-output hash in \`default.nix\`, and SHA-pinned GitHub Actions within their current major versions. The workflow approves the pull_request \`ci\` run, waits for it to pass, and merges only after it succeeds.")
+            pr=${url##*/}
+          fi
+
+          head=$(git rev-parse HEAD)
+          merged=0
+          for _ in $(seq 1 5); do
+            if ! wait_for_ci "$head"; then
+              echo "ci failed; leaving PR #${pr} open" >&2
+              exit 1
+            fi
+            if gh pr merge "$pr" --squash --delete-branch; then
+              merged=1
+              break
+            fi
+            pr_state=$(gh pr view "$pr" --json state --jq .state)
+            if [ "$pr_state" = "MERGED" ]; then
+              merged=1
+              break
+            fi
+            merge_state=$(gh pr view "$pr" --json mergeStateStatus --jq .mergeStateStatus)
+            if [ "$merge_state" = "BEHIND" ]; then
+              echo "PR #${pr} is behind main; rebasing the automation branch"
+              git fetch origin "+refs/heads/main:refs/remotes/origin/main"
+              if ! git rebase origin/main; then
+                echo "rebase onto main failed; leaving PR #${pr} open" >&2
+                exit 1
+              fi
+              push_branch
+              head=$(git rev-parse HEAD)
+              continue
+            fi
+            echo "merge failed in state ${merge_state}; retrying" >&2
+            sleep 10
+          done
+          if [ "$merged" -ne 1 ]; then
+            echo "could not merge PR #${pr}; leaving it open" >&2
+            exit 1
+          fi
+
+          before=$(gh run list --workflow ci.yml --branch main \
+            --event workflow_dispatch --limit 1 \
+            --json databaseId --jq '.[0].databaseId // 0')
+          gh workflow run ci.yml --ref main
+          state=""
+          for _ in $(seq 1 240); do
+            runs=$(gh run list --workflow ci.yml --branch main \
+              --event workflow_dispatch --limit 20 \
+              --json databaseId,status,conclusion)
+            selected=$(printf '%s' "$runs" | jq -c --argjson before "$before" \
+              '[.[] | select(.databaseId > $before)] | sort_by(.databaseId) | last // null')
+            if [ "$selected" = "null" ]; then
+              sleep 5
+              continue
+            fi
+            status=$(printf '%s' "$selected" | jq -r .status)
+            if [ "$status" = "completed" ]; then
+              state=$(printf '%s' "$selected" | jq -r .conclusion)
+              break
+            fi
+            sleep 10
+          done
+          if [ "${state:-}" != "success" ]; then
+            echo "post-merge ci on main did not pass" >&2
+            exit 1
+          fi
+
+      - name: Close the stale automation PR when dependencies are current
+        if: steps.update.outputs.changed != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          branch=automation/update-dependencies
+          pr=$(gh pr list --head "$branch" --state open --json number --jq '.[0].number // empty')
+          if [ -n "$pr" ]; then
+            gh pr close "$pr" --delete-branch \
+              --comment "Dependencies are already current; closing the stale automation PR."
+          else
+            git push origin --delete "$branch" 2>/dev/null || true
+          fi
