@@ -1,0 +1,14 @@
+# typos configuration: project-specific vocabulary that is not a typo.
+[files]
+# Generated lockfiles contain hashes and registry identifiers, not prose.
+extend-exclude = [
+  "bun.lock",
+  "flake.lock",
+]
+
+[default.extend-words]
+# "madoguchi" (窓口) is the project name, not an English word.
+madoguchi = "madoguchi"
+modelmadoguchi = "modelmadoguchi"
+# Streaming test fixtures split "Hello" into "Hel" + "lo"; "Hel" is intentional.
+hel = "hel"

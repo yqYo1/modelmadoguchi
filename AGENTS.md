@@ -1,0 +1,81 @@
+# AGENTS.md
+
+## Scope
+
+ModelMadoguchi is a small multi-provider LLM reverse proxy (Bun + TypeScript +
+Hono). User-facing behavior and configuration belong in `README.md`; this file
+holds durable operating rules for agents working on the repository.
+
+## Commands
+
+```sh
+nix develop                 # toolchain: bun, biome, treefmt, tombi, typos, ...
+bun install --frozen-lockfile
+bun run dev                 # watch mode
+bun run start               # run the proxy
+bun run lint                # biome lint .
+bun run format              # biome format --write .
+bun run typecheck           # bun check
+bun test                    # bun test
+bun run verify              # lint + typecheck + test
+nix fmt                     # all formatters (Nix, TOML, TS/JS/JSON/MD/YAML, ...)
+nix flake check             # formatting, lint, typecheck, test, build
+nix build                   # compiled binary
+nix run . -- --help         # run the artifact
+```
+
+Run the narrowest relevant check first, then `bun run verify` and
+`nix flake check` before handing work back. Do not claim a check passed without
+running it.
+
+## Architecture
+
+- `src/ir/`: provider-agnostic request/response/stream types and helpers.
+- `src/adapters/<kind>/`: upstream wire translation (`openai-chat`,
+  `openai-responses`, `anthropic`, `google`). Adapters only see IR types.
+- `src/downstream/`: downstream API parsing/formatting (`chat`, `responses`,
+  `embeddings`, `models`).
+- `src/config/`: TOML config parsing and validation.
+- `src/routing/`: model alias / `provider/model` resolution.
+- `src/responses/store.ts`: in-memory Responses conversation state.
+- `src/server/`: SSE, upstream HTTP, response helpers, logging.
+- `src/app.ts`, `src/index.ts`: Hono app and CLI entry point.
+
+New provider formats belong behind `UpstreamAdapter`; do not add provider
+conditionals to `src/app.ts` or `src/downstream/`.
+
+## Configuration compatibility
+
+Unknown or not-yet-supported config keys must be **ignored with a warning** and
+the server must still start. Do not reject unknown config keys. Supported keys
+with invalid values are startup errors. Do not add config keys for
+not-yet-implemented features (fallback routing is currently architecture-only).
+
+## Lint and type rules
+
+Biome is strict on purpose: no `any`, no non-null assertions, no unsafe `as`
+casts (use type guards), no empty catch blocks, no floating promises, functions
+at most 60 lines, cognitive complexity at most 15, at most 6 parameters, at
+most 4 nested blocks/callbacks, no `console.log` (use `console.error`, `info`,
+or `warn`). Keep functions small and pure where possible. Use `import type` for
+types. Do not silence lint/type errors with suppression comments; fix the
+underlying issue.
+
+## Testing
+
+- Tests live in `test/` and use `bun:test`.
+- Prefer pure functions and dependency injection (`now`, `env`) over globals.
+- Integration tests use local mock upstreams (`Bun.serve` on port 0); never
+  call real providers or require real API keys.
+- Cover normal, edge, empty, null/undefined, invalid-input, error, and
+  regression cases. Verify a new test fails when the behavior it guards is
+  broken.
+
+## Git and review
+
+- Work happens in a git worktree; never commit directly to the default branch.
+- Commit messages and PR titles/bodies default to English and Conventional
+  Commits.
+- Do not merge a PR without explicit user authorization.
+- Never put real API keys or secrets in tracked files; `modelmadoguchi.toml`
+  is gitignored.
