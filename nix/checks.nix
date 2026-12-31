@@ -63,9 +63,13 @@ in
 
   # treefmt runs `tombi format`; linting the TOML configs is a separate gate.
   # The check tree contains only the project's own TOML files (no node_modules,
-  # no local modelmadoguchi.toml).
+  # no local modelmadoguchi.toml). The example is excluded here because its
+  # `#:schema` directive validates against the committed schema, which would
+  # make PR CI depend on the schema already being regenerated. Instead, the
+  # update-schema workflow validates the example after regenerating the schema
+  # on main, and the example is parser-validated by the test suite.
   tombi = mkCheck "tombi" [ tombi ] ''
-    find . -name '*.toml' -exec tombi lint --offline {} +
+    find . -name '*.toml' ! -name 'modelmadoguchi.example.toml' -exec tombi lint --offline {} +
   '';
 
   test = mkCheck "test" [ bun ] ''
