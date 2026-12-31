@@ -89,11 +89,12 @@ curl http://127.0.0.1:8787/v1/embeddings \
 Configuration is TOML. See [`modelmadoguchi.example.toml`](modelmadoguchi.example.toml)
 for a complete example. `modelmadoguchi.toml` is gitignored.
 
-The configuration JSON Schema is generated and committed as
+The configuration JSON Schema is generated from the shared field definitions in
+`src/config/spec.ts` and committed as
 [`modelmadoguchi.schema.json`](modelmadoguchi.schema.json). Editors with TOML
 language-server support pick it up from the `#:schema` directive in
 [`modelmadoguchi.example.toml`](modelmadoguchi.example.toml). Run
-`bun run schema` after changing the config schema.
+`bun run schema` after changing `src/config/spec.ts`.
 
 ```toml
 [server]

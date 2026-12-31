@@ -37,7 +37,7 @@ running it.
   `openai-responses`, `anthropic`, `google`). Adapters only see IR types.
 - `src/downstream/`: downstream API parsing/formatting (`chat`, `responses`,
   `embeddings`, `models`).
-- `src/config/`: TOML config parsing and validation.
+- `src/config/`: TOML config parsing/validation and shared schema definitions.
 - `src/routing/`: model alias / `provider/model` resolution and upstream model
   list discovery (`discovery.ts`).
 - `src/responses/store.ts`: in-memory Responses conversation state.
@@ -56,9 +56,11 @@ not-yet-implemented features (fallback routing is currently architecture-only).
 
 ## Generated config schema
 
-`modelmadoguchi.schema.json` is generated from `src/config/json-schema.ts` by
-`src/config/generate-schema.ts`; never edit it by hand. Run `bun run schema`
-after changing the config parser or schema builder. CI
+`modelmadoguchi.schema.json` is generated from the shared field definitions in
+`src/config/spec.ts` by `src/config/generate-schema.ts`; never edit it by hand.
+Add or change config fields in `src/config/spec.ts`: parser validation and the
+generated JSON Schema both derive from it (update typed config fields/consumers
+as needed), then run `bun run schema`. CI
 (`.github/workflows/update-schema.yml`) regenerates the schema on main and
 auto-merges the update after `ci` passes.
 
