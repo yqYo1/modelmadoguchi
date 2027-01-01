@@ -349,3 +349,80 @@ describe("ModelDiscovery caching", () => {
     expect(server.requests).toHaveLength(1);
   });
 });
+
+describe("ModelDiscovery for auto providers", () => {
+  function autoProvider(
+    baseUrl: string,
+    extra: Record<string, unknown> = {},
+  ): Record<string, unknown> {
+    return {
+      kind: "auto",
+      base_url: `${baseUrl}/go`,
+      api_key_env: "OA_KEY",
+      ...extra,
+    };
+  }
+
+  function catalogResponse(baseUrl: string): Response {
+    return jsonResponse({
+      object: "list",
+      data: [
+        {
+          id: "chat-a",
+          type: "chat",
+          recommended_api: "chat-completions",
+          api: { "chat-completions": { base_url: `${baseUrl}/go/openai/v1` } },
+        },
+        {
+          id: "embed-a",
+          type: "embedding",
+          recommended_api: "embeddings",
+          api: { embeddings: { base_url: `${baseUrl}/go/openai/v1` } },
+        },
+        {
+          id: "decision-a",
+          type: "decision",
+          recommended_api: "systemone",
+          api: { systemone: { base_url: `${baseUrl}/go/systemone/v1` } },
+        },
+      ],
+    });
+  }
+
+  test("lists catalog models that have a supported native protocol", async () => {
+    const server = mock(() => catalogResponse(server.url));
+    const config = buildConfig(server.url, { providers: { go: autoProvider(server.url) } });
+    const { discovery, warnings } = discoveryFor(config);
+    expect(await discovery.list()).toEqual(["go/chat-a", "go/embed-a"]);
+    expect(warnings).toEqual([]);
+    expect(server.requests).toHaveLength(1);
+    expect(requestFor(server, "/go/v1/models").headers.get("authorization")).toBe(
+      "Bearer sk-openai",
+    );
+  });
+
+  test("honours discover_models = false and missing API keys for auto providers", async () => {
+    const server = mock(() => catalogResponse(server.url));
+    const disabled = buildConfig(server.url, {
+      providers: { go: autoProvider(server.url, { discover_models: false }) },
+    });
+    expect(await discoveryFor(disabled).discovery.list()).toEqual([]);
+    expect(server.requests).toHaveLength(0);
+
+    const noKey = buildConfig(server.url, { providers: { go: autoProvider(server.url) } });
+    expect(await discoveryFor(noKey, { env: {} }).discovery.list()).toEqual([]);
+    expect(server.requests).toHaveLength(0);
+  });
+
+  test("logs a warning and returns no ids when the auto catalog fails", async () => {
+    const server = mock(() =>
+      jsonResponse({ error: { message: "catalog down", type: "server_error" } }, 500),
+    );
+    const config = buildConfig(server.url, { providers: { go: autoProvider(server.url) } });
+    const { discovery, warnings } = discoveryFor(config);
+    expect(await discovery.list()).toEqual([]);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain('provider "go"');
+    expect(warnings[0]).toContain("catalog down");
+  });
+});

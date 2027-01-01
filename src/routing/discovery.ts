@@ -8,6 +8,7 @@ import {
 } from "../config/schema";
 import type { Logger } from "../server/log";
 import { readUpstreamJson, sendUpstream } from "../server/upstream";
+import { ModelCatalog } from "./catalog";
 import { createResolvedTarget } from "./resolve";
 import type { ResolvedTarget } from "./types";
 
@@ -19,6 +20,7 @@ export interface ModelDiscoveryOptions {
   env: Readonly<Record<string, string | undefined>>;
   now: () => number;
   logger: Logger;
+  catalog?: ModelCatalog;
 }
 
 interface ProviderModelLister {
@@ -110,6 +112,7 @@ export class ModelDiscovery {
   private readonly env: Readonly<Record<string, string | undefined>>;
   private readonly now: () => number;
   private readonly logger: Logger;
+  private readonly catalog: ModelCatalog;
   private readonly cache = new Map<string, CacheEntry>();
   private readonly inflight = new Map<string, Promise<string[]>>();
 
@@ -118,6 +121,7 @@ export class ModelDiscovery {
     this.env = options.env;
     this.now = options.now;
     this.logger = options.logger;
+    this.catalog = options.catalog ?? new ModelCatalog(options);
   }
 
   async list(): Promise<string[]> {
@@ -125,9 +129,20 @@ export class ModelDiscovery {
     if (!settings.enabled) return [];
     const providers = Object.values(this.config.providers);
     const lists = await Promise.all(
-      providers.map((provider) => this.providerModels(provider, settings)),
+      providers.map((provider) =>
+        provider.kind === "auto"
+          ? this.catalogProviderModels(provider)
+          : this.providerModels(provider, settings),
+      ),
     );
     return lists.flat();
+  }
+
+  private async catalogProviderModels(provider: ProviderConfig): Promise<string[]> {
+    if (provider.discoverModels === false) return [];
+    if (!hasApiKey(provider, this.env)) return [];
+    const ids = await this.catalog.listIds(provider);
+    return ids.map((id) => `${provider.name}/${id}`);
   }
 
   private settings(): DiscoveryConfig {

@@ -85,13 +85,13 @@
       "properties": {
         "kind": {
           "type": "string",
-          "enum": ["openai-chat", "openai-responses", "anthropic", "google"],
-          "description": "Upstream wire format."
+          "enum": ["openai-chat", "openai-responses", "anthropic", "google", "auto"],
+          "description": "Upstream wire format, or \"auto\" to select a model's native wire format from the upstream catalog."
         },
         "base_url": {
           "type": "string",
           "minLength": 1,
-          "description": "Upstream API base URL. Defaults: openai-chat/openai-responses https://api.openai.com/v1, anthropic https://api.anthropic.com/v1, google https://generativelanguage.googleapis.com/v1beta."
+          "description": "Upstream API base URL. For auto, the catalog root; the model catalog is fetched from {base_url}/v1/models (or {base_url}/models when base_url ends in /v1). Defaults: openai-chat/openai-responses https://api.openai.com/v1, anthropic https://api.anthropic.com/v1, google https://generativelanguage.googleapis.com/v1beta, auto https://opencode.ai/inference/go."
         },
         "api_key_env": {
           "type": "string",
@@ -113,29 +113,29 @@
         "discover_models": {
           "type": "boolean",
           "default": true,
-          "description": "Whether GET /v1/models may query this provider's /models endpoint."
+          "description": "Whether GET /v1/models may query this provider's model list. For auto, the catalog is still fetched for routing."
         },
         "max_tokens_field": {
           "type": "string",
           "enum": ["max_tokens", "max_completion_tokens"],
           "default": "max_completion_tokens",
-          "description": "openai-chat only. Output token limit field: \"max_completion_tokens\" (default) or \"max_tokens\" for older OpenAI-compatible servers."
+          "description": "openai-chat only (also applies to auto when it selects openai-chat). Output token limit field: \"max_completion_tokens\" (default) or \"max_tokens\" for older OpenAI-compatible servers."
         },
         "anthropic_version": {
           "type": "string",
           "default": "2023-06-01",
-          "description": "anthropic only. Value sent in the anthropic-version header."
+          "description": "anthropic only (also applies to auto when it selects anthropic). Value sent in the anthropic-version header."
         },
         "send_sampling_params": {
           "type": "boolean",
           "default": true,
-          "description": "anthropic only. Whether to forward sampling parameters (temperature, top_p, top_k)."
+          "description": "anthropic only (also applies to auto when it selects anthropic). Whether to forward sampling parameters (temperature, top_p, top_k)."
         },
         "default_max_tokens": {
           "type": "integer",
           "minimum": 0,
           "default": 8192,
-          "description": "anthropic only. max_tokens used when the downstream request does not specify one."
+          "description": "anthropic only (also applies to auto when it selects anthropic). max_tokens used when the downstream request does not specify one."
         }
       }
     },

@@ -14,20 +14,21 @@ key setup.
 | --------------------------- | ------------------------------------------------------------------------------------------- |
 | `POST /v1/chat/completions` | OpenAI Chat Completions, streaming and non-streaming.                                       |
 | `POST /v1/responses`        | OpenAI Responses API, streaming and non-streaming, with local `previous_response_id` state. |
-| `POST /v1/embeddings`       | OpenAI-compatible embeddings for `openai-chat` and `google` provider kinds.                 |
-| `GET /v1/models`            | Lists configured aliases and targets plus models discovered from upstream `/models`.        |
+| `POST /v1/embeddings`       | OpenAI-compatible embeddings for `openai-chat`, `google`, and `auto` providers.             |
+| `GET /v1/models`            | Lists configured aliases and targets plus models discovered from upstream model lists.      |
 | `GET /healthz`              | Unauthenticated health check.                                                               |
 
 ## Upstream formats
 
 `kind` in provider config selects the upstream wire API:
 
-| Kind               | Wire API                                                                          |
-| ------------------ | --------------------------------------------------------------------------------- |
-| `openai-chat`      | OpenAI-compatible `POST /chat/completions` (OpenAI, vLLM, Ollama, LM Studio, ...) |
-| `openai-responses` | OpenAI `POST /responses`                                                          |
-| `anthropic`        | Anthropic `POST /messages`                                                        |
-| `google`           | Gemini `POST /models/{model}:generateContent` / `:streamGenerateContent?alt=sse`  |
+| Kind               | Wire API                                                                                                                                                                                    |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `openai-chat`      | OpenAI-compatible `POST /chat/completions` (OpenAI, vLLM, Ollama, LM Studio, ...)                                                                                                           |
+| `openai-responses` | OpenAI `POST /responses`                                                                                                                                                                    |
+| `anthropic`        | Anthropic `POST /messages`                                                                                                                                                                  |
+| `google`           | Gemini `POST /models/{model}:generateContent` / `:streamGenerateContent?alt=sse`                                                                                                            |
+| `auto`             | Catalog-driven native routing: reads `{base_url}/v1/models` and selects one of the four wire APIs per model. See [Configuration](configuration.md#catalog-driven-native-routing-kind-auto). |
 
 ## Supported features
 
@@ -60,11 +61,13 @@ Errors use the OpenAI-compatible error envelope:
 HTTP status codes include `400` invalid request, `401` authentication failure,
 `404` unknown model or endpoint, `499` client closed request, `500`
 configuration or internal error, `502` upstream failure or invalid response,
-and `504` upstream timeout. Upstream errors may preserve the provider's HTTP
-status.
+`503` unavailable model catalog, and `504` upstream timeout. Upstream errors may
+preserve the provider's HTTP status.
 
 Error codes include `invalid_api_key`, `model_not_found`, `not_found`,
 `previous_response_not_found`, `unsupported_operation`,
+`unsupported_model_operation`, `catalog_unavailable`,
+`catalog_metadata_unavailable`,
 `upstream_api_key_missing`, `upstream_timeout`, `upstream_unreachable`,
 `upstream_invalid_response`, `upstream_invalid_json`, `upstream_invalid_stream`,
 `upstream_stream_error`, `upstream_empty_body`, `response_failed`,

@@ -14,9 +14,11 @@ import { GatewayError, badRequest, toGatewayError, unauthorized } from "./errors
 import { createResponseAccumulator, responseToAssistantMessage } from "./ir/accumulate";
 import type { IRRequest, IRStreamEvent } from "./ir/types";
 import { ResponseStore } from "./responses/store";
+import { type CatalogOperation, ModelCatalog } from "./routing/catalog";
 import { ModelDiscovery } from "./routing/discovery";
-import { createResolvedTarget, listModelIds, resolveModel } from "./routing/resolve";
-import type { ResolvedTarget, RouteTarget } from "./routing/types";
+import { resolveModelTarget } from "./routing/native";
+import { listModelIds } from "./routing/resolve";
+import type { ResolvedTarget } from "./routing/types";
 import { createLogger, type Logger } from "./server/log";
 import { errorResponse, jsonResponse, sseResponse } from "./server/response";
 import { readUpstreamJson, sendUpstream } from "./server/upstream";
@@ -36,6 +38,7 @@ interface Deps {
   env: Readonly<Record<string, string | undefined>>;
   store: ResponseStore;
   discovery: ModelDiscovery;
+  catalog: ModelCatalog;
   now: () => number;
   logger: Logger;
 }
@@ -74,12 +77,18 @@ async function readJsonBody(request: Request): Promise<unknown> {
   return parsed;
 }
 
-function resolveTarget(model: string, deps: Deps): ResolvedTarget {
-  const targets: RouteTarget[] = resolveModel(model, deps.config);
-  const primary = targets[0];
-  if (primary === undefined)
-    throw new GatewayError({ status: 404, message: `Model '${model}' not found.` });
-  return createResolvedTarget(primary, deps.env);
+async function resolveTarget(
+  model: string,
+  deps: Deps,
+  operation: CatalogOperation,
+): Promise<ResolvedTarget> {
+  return resolveModelTarget({
+    model,
+    config: deps.config,
+    env: deps.env,
+    catalog: deps.catalog,
+    operation,
+  });
 }
 
 function nowSeconds(deps: Deps): number {
@@ -103,7 +112,7 @@ async function streamBody(
 
 async function handleChat(c: Context, deps: Deps): Promise<Response> {
   const parsed = parseChatRequest(await readJsonBody(c.req.raw));
-  const target = resolveTarget(parsed.request.model, deps);
+  const target = await resolveTarget(parsed.request.model, deps, "chat");
   const ir: IRRequest = { ...parsed.request, model: target.model };
   const adapter = getAdapter(target.provider.kind);
   const upstream = adapter.buildRequest(target, ir, { stream: parsed.stream });
@@ -161,7 +170,7 @@ async function* responsesEvents(
 
 async function handleResponses(c: Context, deps: Deps): Promise<Response> {
   const parsed = parseResponsesRequest(await readJsonBody(c.req.raw));
-  const target = resolveTarget(parsed.request.model, deps);
+  const target = await resolveTarget(parsed.request.model, deps, "chat");
   const previous =
     parsed.previousResponseId === undefined ? undefined : deps.store.get(parsed.previousResponseId);
   if (parsed.previousResponseId !== undefined && previous === undefined) {
@@ -226,7 +235,7 @@ async function handleResponses(c: Context, deps: Deps): Promise<Response> {
 
 async function handleEmbeddings(c: Context, deps: Deps): Promise<Response> {
   const parsed = parseEmbeddingsRequest(await readJsonBody(c.req.raw));
-  const target = resolveTarget(parsed.model, deps);
+  const target = await resolveTarget(parsed.model, deps, "embeddings");
   const adapter = getAdapter(target.provider.kind);
   if (adapter.buildEmbeddingRequest === undefined || adapter.parseEmbeddingResponse === undefined) {
     throw badRequest(
@@ -262,17 +271,25 @@ export function createApp(options: AppOptions): Hono {
       maxEntries: options.config.responses.maxEntries,
       now,
     });
+  const catalog = new ModelCatalog({
+    config: options.config,
+    env,
+    now,
+    logger,
+  });
   const discovery = new ModelDiscovery({
     config: options.config,
     env,
     now,
     logger,
+    catalog,
   });
   const deps: Deps = {
     config: options.config,
     env,
     store,
     discovery,
+    catalog,
     now,
     logger,
   };
