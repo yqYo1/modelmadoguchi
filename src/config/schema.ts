@@ -23,6 +23,9 @@ import {
 export { CONFIG_DEFAULTS, CONFIG_KEYS, MAX_TOKENS_FIELDS, PROVIDER_KINDS, PROVIDER_OPTION_KEYS };
 export type { MaxTokensField, ProviderKind };
 
+/** Provider kinds that name a concrete upstream wire format. */
+export type WireProviderKind = Exclude<ProviderKind, "auto">;
+
 export interface ProviderConfig {
   name: string;
   kind: ProviderKind;

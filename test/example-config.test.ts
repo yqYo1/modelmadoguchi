@@ -9,6 +9,7 @@ describe("modelmadoguchi.example.toml", () => {
         OPENAI_API_KEY: "openai-test",
         ANTHROPIC_API_KEY: "anthropic-test",
         GEMINI_API_KEY: "gemini-test",
+        OPENCODE_API_KEY: "opencode-test",
       },
     });
     expect(result.warnings).toEqual([]);
@@ -19,6 +20,7 @@ describe("modelmadoguchi.example.toml", () => {
       "local",
       "openai",
       "openai-responses",
+      "opencode-go",
     ]);
     expect(result.config.models).toMatchObject({
       fast: { target: "openai/gpt-4o-mini" },

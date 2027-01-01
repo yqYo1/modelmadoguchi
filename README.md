@@ -8,7 +8,8 @@ upstream provider's wire format.
 ## Capabilities
 
 - Downstream APIs: Chat Completions, Responses, Embeddings, and Models.
-- Upstream formats: `openai-chat`, `openai-responses`, `anthropic`, and `google`.
+- Upstream formats: `openai-chat`, `openai-responses`, `anthropic`, `google`, and
+  `auto` catalog-driven native routing (for example OpenCode Go).
 - Features: streaming SSE, tool calling, image input, reasoning/thinking
   passthrough, and usage reporting.
 - Routing: model aliases, direct `provider/model` addressing, and upstream model

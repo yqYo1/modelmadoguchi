@@ -61,6 +61,7 @@ describe("parseConfig defaults", () => {
         responses: { kind: "openai-responses" },
         claude: { kind: "anthropic" },
         gemini: { kind: "google" },
+        auto: { kind: "auto" },
       },
     };
     const chat = provider(raw, "chat");
@@ -80,6 +81,8 @@ describe("parseConfig defaults", () => {
     expect(provider(raw, "gemini").baseUrl).toBe(
       "https://generativelanguage.googleapis.com/v1beta",
     );
+    expect(provider(raw, "auto").kind).toBe("auto");
+    expect(provider(raw, "auto").baseUrl).toBe("https://opencode.ai/inference/go");
   });
 });
 
@@ -201,6 +204,32 @@ describe("parseConfig unknown-key warnings", () => {
   });
 });
 
+describe("parseConfig auto provider options", () => {
+  test("accepts kind-specific options for auto providers", () => {
+    const result = parse({
+      auth: AUTH,
+      providers: {
+        go: {
+          kind: "auto",
+          base_url: "https://example.test/go",
+          max_tokens_field: "max_tokens",
+          anthropic_version: "2024-01-01",
+          send_sampling_params: false,
+          default_max_tokens: 10,
+        },
+      },
+    });
+    expect(result.warnings).toEqual([]);
+    const go = providerOf(result.config, "go");
+    expect(go.kind).toBe("auto");
+    expect(go.baseUrl).toBe("https://example.test/go");
+    expect(go.maxTokensField).toBe("max_tokens");
+    expect(go.anthropicVersion).toBe("2024-01-01");
+    expect(go.sendSamplingParams).toBe(false);
+    expect(go.defaultMaxTokens).toBe(10);
+  });
+});
+
 describe("parseConfig auth and environment keys", () => {
   test("reads MODELMADOGUCHI_API_KEYS and trims entries", () => {
     const result = parse({}, { MODELMADOGUCHI_API_KEYS: " a, b ,,c " });
@@ -299,7 +328,7 @@ describe("parseConfig invalid provider tables", () => {
       "providers.p.kind must be a string",
     );
     expect(configError(() => parse(rawProvider({ kind: "unknown" }))).message).toBe(
-      "providers.p.kind must be one of: openai-chat, openai-responses, anthropic, google",
+      "providers.p.kind must be one of: openai-chat, openai-responses, anthropic, google, auto",
     );
   });
 });

@@ -53,6 +53,15 @@ kind = "google"
 base_url = "https://generativelanguage.googleapis.com/v1beta"
 api_key_env = "GEMINI_API_KEY"
 
+[providers.opencode-go]
+# "auto" selects each model's native wire format from the catalog at
+# {base_url}/v1/models and routes through the matching adapter and base URL.
+kind = "auto"
+base_url = "https://opencode.ai/inference/go"
+api_key_env = "OPENCODE_API_KEY"
+# OpenCode Go requires x-opencode-session; a static header is shared by all conversations.
+# headers = { "User-Agent" = "modelmadoguchi/0.1", "x-opencode-session" = "ses_..." }
+
 [providers.local]
 kind = "openai-chat"
 base_url = "http://127.0.0.1:11434/v1"

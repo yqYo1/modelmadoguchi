@@ -118,7 +118,7 @@ describe("buildConfigSchema section properties", () => {
 
   test("provider properties include common and kind-specific options", () => {
     const provider = defOf(buildConfigSchema(), "provider");
-    const kindSpecific = PROVIDER_KINDS.flatMap((kind) => PROVIDER_OPTION_KEYS[kind]);
+    const kindSpecific = [...new Set(PROVIDER_KINDS.flatMap((kind) => PROVIDER_OPTION_KEYS[kind]))];
     expect(sortedKeys(propertiesOf(provider))).toEqual(
       sorted([...CONFIG_KEYS.providerCommon, ...kindSpecific]),
     );
@@ -212,7 +212,7 @@ describe("buildConfigSchema maps and rendering", () => {
     const parsed: unknown = JSON.parse(rendered);
     expect(parsed).toEqual(buildConfigSchema());
     expect(rendered).toContain(
-      '"enum": ["openai-chat", "openai-responses", "anthropic", "google"],',
+      '"enum": ["openai-chat", "openai-responses", "anthropic", "google", "auto"],',
     );
   });
 });

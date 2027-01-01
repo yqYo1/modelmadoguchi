@@ -1,6 +1,12 @@
 // Shared config definition: the parser validates against these field specs and
 // the JSON Schema generator derives modelmadoguchi.schema.json from them.
-export const PROVIDER_KINDS = ["openai-chat", "openai-responses", "anthropic", "google"] as const;
+export const PROVIDER_KINDS = [
+  "openai-chat",
+  "openai-responses",
+  "anthropic",
+  "google",
+  "auto",
+] as const;
 
 export type ProviderKind = (typeof PROVIDER_KINDS)[number];
 
@@ -18,6 +24,7 @@ export const CONFIG_DEFAULTS = {
       "openai-responses": "https://api.openai.com/v1",
       anthropic: "https://api.anthropic.com/v1",
       google: "https://generativelanguage.googleapis.com/v1beta",
+      auto: "https://opencode.ai/inference/go",
     },
     timeoutMs: 120_000,
     discoverModels: true,
@@ -111,8 +118,9 @@ function baseUrlDescription(): string {
   const baseUrls = CONFIG_DEFAULTS.provider.baseUrls;
   return [
     "Upstream API base URL.",
+    `For auto, the catalog root; the model catalog is fetched from {base_url}/v1/models (or {base_url}/models when base_url ends in /v1).`,
     `Defaults: openai-chat/openai-responses ${baseUrls["openai-chat"]},`,
-    `anthropic ${baseUrls.anthropic}, google ${baseUrls.google}.`,
+    `anthropic ${baseUrls.anthropic}, google ${baseUrls.google}, auto ${baseUrls.auto}.`,
   ].join(" ");
 }
 
@@ -122,7 +130,8 @@ export const PROVIDER_KIND_FIELD: FieldSpec = {
   required: true,
   enum: PROVIDER_KINDS,
   enumMessage: (path, key) => `${path}.${key} must be one of: ${PROVIDER_KINDS.join(", ")}`,
-  description: "Upstream wire format.",
+  description:
+    'Upstream wire format, or "auto" to select a model\'s native wire format from the upstream catalog.',
 };
 
 export const SERVER_FIELDS: readonly FieldSpec[] = [
@@ -187,7 +196,8 @@ export const PROVIDER_FIELDS: readonly FieldSpec[] = [
     key: "discover_models",
     type: "boolean",
     defaultValue: CONFIG_DEFAULTS.provider.discoverModels,
-    description: "Whether GET /v1/models may query this provider's /models endpoint.",
+    description:
+      "Whether GET /v1/models may query this provider's model list. For auto, the catalog is still fetched for routing.",
   },
   {
     key: "max_tokens_field",
@@ -195,24 +205,25 @@ export const PROVIDER_FIELDS: readonly FieldSpec[] = [
     enum: MAX_TOKENS_FIELDS,
     enumMessage: (path, key) => `${path}.${key} must be "max_tokens" or "max_completion_tokens"`,
     defaultValue: CONFIG_DEFAULTS.provider.maxTokensField,
-    kinds: ["openai-chat"],
+    kinds: ["openai-chat", "auto"],
     description:
-      'openai-chat only. Output token limit field: "max_completion_tokens" (default) or "max_tokens" for older OpenAI-compatible servers.',
+      'openai-chat only (also applies to auto when it selects openai-chat). Output token limit field: "max_completion_tokens" (default) or "max_tokens" for older OpenAI-compatible servers.',
   },
   {
     key: "anthropic_version",
     type: "string",
     defaultValue: CONFIG_DEFAULTS.provider.anthropicVersion,
-    kinds: ["anthropic"],
-    description: "anthropic only. Value sent in the anthropic-version header.",
+    kinds: ["anthropic", "auto"],
+    description:
+      "anthropic only (also applies to auto when it selects anthropic). Value sent in the anthropic-version header.",
   },
   {
     key: "send_sampling_params",
     type: "boolean",
     defaultValue: CONFIG_DEFAULTS.provider.sendSamplingParams,
-    kinds: ["anthropic"],
+    kinds: ["anthropic", "auto"],
     description:
-      "anthropic only. Whether to forward sampling parameters (temperature, top_p, top_k).",
+      "anthropic only (also applies to auto when it selects anthropic). Whether to forward sampling parameters (temperature, top_p, top_k).",
   },
   {
     key: "default_max_tokens",
@@ -220,9 +231,9 @@ export const PROVIDER_FIELDS: readonly FieldSpec[] = [
     minimum: 0,
     defaultValue: CONFIG_DEFAULTS.provider.defaultMaxTokens,
     constraintMessage: nonNegativeIntegerMessage,
-    kinds: ["anthropic"],
+    kinds: ["anthropic", "auto"],
     description:
-      "anthropic only. max_tokens used when the downstream request does not specify one.",
+      "anthropic only (also applies to auto when it selects anthropic). max_tokens used when the downstream request does not specify one.",
   },
 ];
 
@@ -350,6 +361,7 @@ export const PROVIDER_OPTION_KEYS: Readonly<Record<ProviderKind, readonly string
   "openai-responses": providerOptionKeys("openai-responses"),
   anthropic: providerOptionKeys("anthropic"),
   google: providerOptionKeys("google"),
+  auto: providerOptionKeys("auto"),
 };
 
 export const CONFIG_KEYS = {
