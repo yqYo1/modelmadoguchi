@@ -26,6 +26,18 @@ enabled = true
 ttl_seconds = 0  # 0 = refresh on every GET /v1/models; >0 caches per provider
 timeout_ms = 10000
 
+[request_headers]
+# Forward downstream request headers to the upstream request. Reserved auth,
+# cookie, hop-by-hop, content and accept headers are never forwarded.
+forward = true
+exclude = []
+
+# [[header_rules]]
+# providers = ["opencode-go"]
+# request_headers = { "x-client-session" = "ses_*" }
+# set = { "x-opencode-session" = "{header:x-client-session}" }
+# remove = ["x-debug"]
+
 [providers.openai]
 kind = "openai-chat"
 base_url = "https://api.openai.com/v1"
@@ -59,7 +71,9 @@ api_key_env = "GEMINI_API_KEY"
 kind = "auto"
 base_url = "https://opencode.ai/inference/go"
 api_key_env = "OPENCODE_API_KEY"
-# OpenCode Go requires x-opencode-session; a static header is shared by all conversations.
+# OpenCode Go requires x-opencode-session. Downstream request headers are
+# forwarded by default; use [[header_rules]] to map another header if needed.
+# A static x-opencode-session here is shared by all conversations.
 # headers = { "User-Agent" = "modelmadoguchi/0.1", "x-opencode-session" = "ses_..." }
 
 [providers.local]

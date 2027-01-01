@@ -36,6 +36,12 @@ The proxy supports text, streaming SSE, tool calling, image input,
 reasoning/thinking passthrough, usage reporting, and request/response
 translation across all four upstream formats.
 
+Downstream request headers (for example `x-opencode-session`) are forwarded to
+upstream requests by default, except reserved auth, cookie, body/encoding, and
+hop-by-hop headers. Conditional header add/remove rules are configured with
+`[[header_rules]]`; see
+[Configuration](configuration.md#request-headers-and-header-rules).
+
 ## Request compatibility
 
 Only a subset of OpenAI request fields is supported. Options that are recognized

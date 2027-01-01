@@ -69,20 +69,45 @@ file is read at startup; restart the server to apply changes.
 | `ttl_seconds` | `0`     | `0` queries each provider on every `GET /v1/models`; a positive value caches per provider. |
 | `timeout_ms`  | `10000` | Positive number. Timeout for each upstream model-list request.                             |
 
+### `[request_headers]`
+
+| Key       | Default | Notes                                                                     |
+| --------- | ------- | ------------------------------------------------------------------------- |
+| `forward` | `true`  | Forward safe downstream request headers to upstream requests.             |
+| `exclude` | `[]`    | Additional header names never forwarded automatically (case-insensitive). |
+
+### `[[header_rules]]`
+
+Ordered conditional header rules; see
+[Request headers and header rules](#request-headers-and-header-rules).
+
+| Key               | Default | Notes                                                                                                  |
+| ----------------- | ------- | ------------------------------------------------------------------------------------------------------ |
+| `models`          | none    | Glob patterns matched against the trimmed requested `model` value (alias or `provider/model`).         |
+| `upstream_models` | none    | Glob patterns matched against the resolved upstream model id (before provider-specific normalization). |
+| `providers`       | none    | Glob patterns matched against the configured provider name.                                            |
+| `provider_kinds`  | none    | Glob patterns matched against the configured provider kind (`auto` for auto providers).                |
+| `upstream_kinds`  | none    | Glob patterns matched against the effective wire kind after `auto` resolution.                         |
+| `request_headers` | none    | Table of downstream header name → glob pattern; every entry must match.                                |
+| `header_exists`   | none    | Downstream header names that must be present.                                                          |
+| `header_absent`   | none    | Downstream header names that must be absent.                                                           |
+| `set`             | none    | Headers to set; values support `{header:NAME}` interpolation.                                          |
+| `remove`          | none    | Header names to remove.                                                                                |
+
 ### `[providers.<name>]`
 
-| Key                    | Default                      | Notes                                                                                                                                                                                |
-| ---------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `kind`                 | required                     | One of `openai-chat`, `openai-responses`, `anthropic`, `google`, or `auto`. See [Catalog-driven native routing](#catalog-driven-native-routing-kind-auto).                           |
-| `base_url`             | provider-specific public API | Base URL; trailing slashes are stripped. The Google base URL includes the API version (`https://generativelanguage.googleapis.com/v1beta`). For `auto`, the catalog root; see below. |
-| `api_key_env`          | none                         | Name of the environment variable holding the upstream API key. Omit it for local servers that need no auth.                                                                          |
-| `headers`              | `{}`                         | Table of string headers sent upstream. Values are literal (no environment expansion); adapter auth (when configured) and `content-type`/`accept` defaults override conflicting keys. |
-| `timeout_ms`           | `120000`                     | Positive number. Upstream request timeout. Discovery uses `[discovery] timeout_ms` instead.                                                                                          |
-| `discover_models`      | `true`                       | Whether `GET /v1/models` may query this provider's model list. For `auto`, controls listing only; the catalog is still fetched for routing.                                          |
-| `max_tokens_field`     | `"max_completion_tokens"`    | `openai-chat` only (also applies to `auto` when it selects `openai-chat`). Use `"max_tokens"` for older OpenAI-compatible servers.                                                   |
-| `anthropic_version`    | `"2023-06-01"`               | `anthropic` only (also applies to `auto` when it selects `anthropic`).                                                                                                               |
-| `send_sampling_params` | `true`                       | `anthropic` only (also applies to `auto` when it selects `anthropic`). Set `false` to omit `temperature`, `top_p`, and `top_k`.                                                      |
-| `default_max_tokens`   | `8192`                       | `anthropic` only (also applies to `auto` when it selects `anthropic`). Anthropic requires `max_tokens`.                                                                              |
+| Key                    | Default                      | Notes                                                                                                                                                                                                                         |
+| ---------------------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `kind`                 | required                     | One of `openai-chat`, `openai-responses`, `anthropic`, `google`, or `auto`. See [Catalog-driven native routing](#catalog-driven-native-routing-kind-auto).                                                                    |
+| `base_url`             | provider-specific public API | Base URL; trailing slashes are stripped. The Google base URL includes the API version (`https://generativelanguage.googleapis.com/v1beta`). For `auto`, the catalog root; see below.                                          |
+| `api_key_env`          | none                         | Name of the environment variable holding the upstream API key. Omit it for local servers that need no auth.                                                                                                                   |
+| `headers`              | `{}`                         | Table of string headers sent upstream. Values are literal (no environment expansion); matching header rules can override them; adapter auth (when configured) and `content-type`/`accept` defaults override conflicting keys. |
+| `timeout_ms`           | `120000`                     | Positive number. Upstream request timeout. Discovery uses `[discovery] timeout_ms` instead.                                                                                                                                   |
+| `discover_models`      | `true`                       | Whether `GET /v1/models` may query this provider's model list. For `auto`, controls listing only; the catalog is still fetched for routing.                                                                                   |
+| `max_tokens_field`     | `"max_completion_tokens"`    | `openai-chat` only (also applies to `auto` when it selects `openai-chat`). Use `"max_tokens"` for older OpenAI-compatible servers.                                                                                            |
+| `anthropic_version`    | `"2023-06-01"`               | `anthropic` only (also applies to `auto` when it selects `anthropic`).                                                                                                                                                        |
+| `send_sampling_params` | `true`                       | `anthropic` only (also applies to `auto` when it selects `anthropic`). Set `false` to omit `temperature`, `top_p`, and `top_k`.                                                                                               |
+| `default_max_tokens`   | `8192`                       | `anthropic` only (also applies to `auto` when it selects `anthropic`). Anthropic requires `max_tokens`.                                                                                                                       |
 
 The default `base_url` for each kind is the provider's public API endpoint:
 `https://api.openai.com/v1` for `openai-chat` and `openai-responses`,
@@ -147,17 +172,20 @@ the selected adapter's native auth header (`x-api-key` for Anthropic,
 `x-opencode-session` and `User-Agent`) are still applied.
 
 OpenCode Go requires a stable `x-opencode-session` on inference requests.
-Because provider `headers` are static, a value set there is shared by every
-conversation; ModelMadoguchi does not currently forward a downstream
-`x-opencode-session`. Use a static value only for single-conversation
-deployments, or add per-conversation forwarding/synthesis.
+Downstream request headers are forwarded by default, so a client-supplied
+`x-opencode-session` reaches the upstream; `[[header_rules]]` can map another
+header (for example `x-client-session`) to it or add one conditionally. A static
+`x-opencode-session` in provider `headers` is shared by every conversation.
+Provider `headers` override forwarded headers, so remove a static
+`x-opencode-session` to forward the client value.
+See [Request headers and header rules](#request-headers-and-header-rules).
 
 ```toml
 [providers.opencode-go]
 kind = "auto"
 base_url = "https://opencode.ai/inference/go"
 api_key_env = "OPENCODE_API_KEY"
-headers = { "User-Agent" = "modelmadoguchi/0.1", "x-opencode-session" = "ses_..." }
+headers = { "User-Agent" = "modelmadoguchi/0.1" }
 ```
 
 The catalog is cached in memory. `[discovery] ttl_seconds` controls how
@@ -189,6 +217,86 @@ adapter (for example only `interactions`) is omitted from `GET /v1/models` and
 rejected with `unsupported_model_operation`. Supporting a brand-new native
 protocol requires an adapter/code change; models using any of the four
 supported protocols are followed automatically.
+
+## Request headers and header rules
+
+By default (`[request_headers] forward = true`), downstream request headers
+are forwarded to the upstream request for chat, Responses, and embeddings
+requests. Model discovery and catalog fetches do not use these settings.
+
+Reserved headers are never forwarded automatically:
+`authorization`, `proxy-authorization`, `x-api-key`, `x-goog-api-key`,
+`cookie`, `set-cookie`, `host`, `content-length`, `content-type`,
+`content-encoding`, `accept`, `accept-encoding`, `connection`, `keep-alive`,
+`proxy-authenticate`, `te`, `trailer`, `transfer-encoding`, `upgrade`, and
+`expect`. Add more names with `[request_headers] exclude` (case-insensitive).
+Downstream auth and cookies are therefore not leaked upstream by forwarding.
+`exclude` only suppresses automatic forwarding. Rules can still inspect and
+interpolate excluded headers, and conditions/`{header:...}` can read any
+downstream header, including reserved ones.
+
+Precedence (later wins):
+
+1. Forwarded downstream headers.
+2. Provider `headers`.
+3. Matching `[[header_rules]]` in config order.
+4. Adapter-managed headers: auth (`Authorization`, `x-api-key`,
+   `x-goog-api-key`), `content-type`, `accept`, and `anthropic-version`. For
+   `auto`, `Authorization: Bearer` is also applied after rules.
+
+Header names are case-insensitive and are compared and overridden
+case-insensitively; values are case-sensitive. Rules can explicitly set
+reserved headers, but adapter-managed headers still override them (a rule
+cannot replace the provider's API key, for example). Transport-managed headers
+such as `host` and `content-length` remain controlled by the HTTP client even
+if a rule sets them.
+
+`[[header_rules]]` are evaluated in order and every matching rule applies.
+Within a rule, `remove` runs before `set`. A rule matches when all of its
+specified conditions match:
+
+- `models`: trimmed requested `model` value (an alias or `provider/model`).
+- `upstream_models`: resolved upstream model id (before provider-specific
+  normalization).
+- `providers`: configured provider name.
+- `provider_kinds`: configured provider kind (`auto` for auto providers).
+- `upstream_kinds`: effective wire kind after `auto` resolution.
+- `request_headers`: table of `{ "name" = "pattern" }`; each named downstream
+  header must exist and match its pattern.
+- `header_exists` / `header_absent`: downstream header names that must be
+  present/absent (case-insensitive).
+
+Conditions inspect the original downstream request headers, not headers
+modified by earlier rules. An array condition matches when any entry matches;
+an omitted or empty array imposes no constraint. Patterns are exact strings or
+`*` wildcards (not regular expressions). `set` values support `{header:NAME}`
+interpolation, replaced with the original downstream header value or an empty
+string when the header is absent.
+
+This example maps a downstream client session header to OpenCode's session
+header only for the `opencode-go` provider, and sets a tag for one model:
+
+```toml
+[request_headers]
+forward = true
+exclude = ["x-internal"]
+
+[[header_rules]]
+providers = ["opencode-go"]
+request_headers = { "x-client-session" = "ses_*" }
+set = { "x-opencode-session" = "{header:x-client-session}" }
+remove = ["x-debug"]
+
+[[header_rules]]
+models = ["fast"]
+header_exists = ["x-trace"]
+set = { "x-route-tag" = "fast" }
+```
+
+Set `[request_headers] forward = false` to disable automatic forwarding while
+still using rules to copy or synthesize selected headers. Downstream-supplied
+headers can affect upstream behavior; only expose the proxy to trusted
+clients.
 
 ## Upstream model discovery
 

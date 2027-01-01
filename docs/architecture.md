@@ -8,7 +8,7 @@ streams travel back through the same IR.
 ## Request flow
 
 1. A downstream parser in `src/downstream/` parses the client request into an `IRRequest`.
-2. `src/routing/` resolves the requested model to a provider and upstream model. For an `auto` provider, it also reads the provider's model catalog and resolves the model's native protocol, adapter kind, and base URL.
+2. `src/routing/` resolves the requested model to a provider and upstream model and builds the base upstream headers (forwarded downstream headers, provider `headers`, and matching header rules). For an `auto` provider, it also reads the provider's model catalog and resolves the model's native protocol, adapter kind, and base URL.
 3. The provider's adapter in `src/adapters/<kind>/` builds the upstream request.
 4. `src/server/` sends the request and converts transport and HTTP failures into gateway errors.
 5. The adapter parses the upstream response or stream into IR.
@@ -23,13 +23,13 @@ and the downstream stream formatter emits the client's SSE format.
 - `src/adapters/<kind>/`: upstream wire translation for `openai-chat`, `openai-responses`, `anthropic`, and `google`. Adapters see only IR types.
 - `src/downstream/`: downstream API parsing and formatting (`chat`, `responses`, `embeddings`, `models`).
 - `src/config/`: TOML config parsing and validation plus shared schema definitions (`spec.ts`, `generate-schema.ts`, `json-schema.ts`).
-- `src/routing/`: model alias and `provider/model` resolution, upstream model list discovery (`discovery.ts`), and catalog-driven native protocol selection (`catalog.ts`, `native.ts`).
+- `src/routing/`: model alias and `provider/model` resolution, upstream model list discovery (`discovery.ts`), catalog-driven native protocol selection (`catalog.ts`, `native.ts`), and request header forwarding/rules (`headers.ts`).
 - `src/responses/store.ts`: in-memory Responses conversation state with TTL and LRU eviction.
 - `src/server/`: SSE formatting, upstream HTTP, response helpers, and logging.
 - `src/app.ts`: Hono app and request handlers.
 - `src/index.ts`: CLI entry point.
 - `src/errors.ts`: gateway error type and OpenAI-compatible error envelope.
-- `src/util/`: id and JSON helpers.
+- `src/util/`: id, JSON, and header merge helpers.
 
 ## Extension rules
 

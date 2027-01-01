@@ -129,6 +129,44 @@ describe("loadConfig env and warnings", () => {
   });
 });
 
+describe("loadConfig request headers", () => {
+  test("loads forwarding settings and header rules from TOML", async () => {
+    const path = await writeConfigFile(
+      "headers.toml",
+      [
+        "[auth]",
+        'api_keys = ["key-1"]',
+        "",
+        "[request_headers]",
+        "forward = false",
+        'exclude = ["x-internal"]',
+        "",
+        "[[header_rules]]",
+        'providers = ["p"]',
+        'request_headers = { "x-client-session" = "ses_*" }',
+        'set = { "x-opencode-session" = "{header:x-client-session}" }',
+        'remove = ["x-debug"]',
+        "",
+        "[providers.p]",
+        'kind = "openai-chat"',
+        'base_url = "http://localhost:1234/v1"',
+        "",
+      ].join("\n"),
+    );
+    const result = await loadConfig({ path, env: NO_ENV });
+    expect(result.warnings).toEqual([]);
+    expect(result.config.requestHeaders).toEqual({ forward: false, exclude: ["x-internal"] });
+    expect(result.config.headerRules).toEqual([
+      {
+        providers: ["p"],
+        requestHeaders: { "x-client-session": "ses_*" },
+        set: { "x-opencode-session": "{header:x-client-session}" },
+        remove: ["x-debug"],
+      },
+    ]);
+  });
+});
+
 describe("loadConfig errors", () => {
   test("wraps missing files in a ConfigError", async () => {
     const path = join(tempDir, "does-not-exist.toml");

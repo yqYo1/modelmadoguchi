@@ -15,6 +15,7 @@ import type {
   IRToolResultPart,
 } from "../../ir/types";
 import type { ResolvedTarget } from "../../routing/types";
+import { setHeader } from "../../util/headers";
 import type { UpstreamRequest } from "../types";
 
 type AnthropicBlock = Record<string, unknown>;
@@ -278,11 +279,11 @@ export function buildAnthropicHeaders(
 ): Record<string, string> {
   const headers: Record<string, string> = { ...target.provider.headers };
   if (target.apiKey !== undefined && target.apiKey.length > 0) {
-    headers["x-api-key"] = target.apiKey;
+    setHeader(headers, "x-api-key", target.apiKey);
   }
-  headers["anthropic-version"] = target.provider.anthropicVersion;
-  headers["content-type"] = "application/json";
-  headers.accept = stream ? "text/event-stream" : "application/json";
+  setHeader(headers, "anthropic-version", target.provider.anthropicVersion);
+  setHeader(headers, "content-type", "application/json");
+  setHeader(headers, "accept", stream ? "text/event-stream" : "application/json");
   return headers;
 }
 

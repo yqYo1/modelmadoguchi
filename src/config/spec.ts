@@ -18,6 +18,7 @@ export const CONFIG_DEFAULTS = {
   server: { host: "127.0.0.1", port: 8787 },
   responses: { ttlSeconds: 3600, maxEntries: 1000 },
   discovery: { enabled: true, ttlSeconds: 0, timeoutMs: 10_000 },
+  requestHeaders: { forward: true, exclude: [] },
   provider: {
     baseUrls: {
       "openai-chat": "https://api.openai.com/v1",
@@ -86,7 +87,17 @@ export interface MapSectionSpec {
   itemFields: readonly FieldSpec[];
 }
 
-export type RootSectionSpec = ObjectSectionSpec | MapSectionSpec;
+export interface ArraySectionSpec {
+  key: string;
+  kind: "array";
+  description: string;
+  /** `$defs` name for the array item schema. */
+  itemRef: string;
+  itemDescription: string;
+  itemFields: readonly FieldSpec[];
+}
+
+export type RootSectionSpec = ObjectSectionSpec | MapSectionSpec | ArraySectionSpec;
 
 function positiveIntegerMessage(path: string, key: string): string {
   return `${path}.${key} must be a positive integer`;
@@ -293,10 +304,93 @@ export const DISCOVERY_FIELDS: readonly FieldSpec[] = [
   },
 ];
 
+export const REQUEST_HEADERS_FIELDS: readonly FieldSpec[] = [
+  {
+    key: "forward",
+    type: "boolean",
+    defaultValue: CONFIG_DEFAULTS.requestHeaders.forward,
+    description:
+      "Whether downstream request headers are forwarded to the upstream request. Reserved headers (authorization, auth, cookie, hop-by-hop, content-type/encoding and accept headers) are never forwarded automatically.",
+  },
+  {
+    key: "exclude",
+    type: "stringArray",
+    defaultValue: CONFIG_DEFAULTS.requestHeaders.exclude,
+    description:
+      "Additional downstream header names that are not forwarded. Names are case-insensitive.",
+  },
+];
+
+export const HEADER_RULE_FIELDS: readonly FieldSpec[] = [
+  {
+    key: "models",
+    type: "stringArray",
+    description:
+      'Patterns matched against the trimmed downstream request "model" value (an alias or "provider/model"). Supports "*" wildcards; any match satisfies this condition.',
+  },
+  {
+    key: "upstream_models",
+    type: "stringArray",
+    description:
+      'Patterns matched against the resolved upstream model id from the target (before provider-specific normalization). Supports "*" wildcards; any match satisfies this condition.',
+  },
+  {
+    key: "providers",
+    type: "stringArray",
+    description:
+      'Patterns matched against the configured provider name. Supports "*" wildcards; any match satisfies this condition.',
+  },
+  {
+    key: "provider_kinds",
+    type: "stringArray",
+    description:
+      'Patterns matched against the configured provider kind (openai-chat, openai-responses, anthropic, google, auto). Supports "*" wildcards.',
+  },
+  {
+    key: "upstream_kinds",
+    type: "stringArray",
+    description:
+      'Patterns matched against the effective upstream wire kind after auto resolution (openai-chat, openai-responses, anthropic, google). Supports "*" wildcards.',
+  },
+  {
+    key: "request_headers",
+    type: "stringRecord",
+    description:
+      'Downstream request header conditions: header name (case-insensitive) to value pattern. Every listed header must exist and match. Supports "*" wildcards in values.',
+  },
+  {
+    key: "header_exists",
+    type: "stringArray",
+    description: "Downstream header names that must all be present (case-insensitive).",
+  },
+  {
+    key: "header_absent",
+    type: "stringArray",
+    description: "Downstream header names that must all be absent (case-insensitive).",
+  },
+  {
+    key: "remove",
+    type: "stringArray",
+    description: "Upstream header names to remove when the rule matches (case-insensitive).",
+  },
+  {
+    key: "set",
+    type: "stringRecord",
+    description:
+      'Upstream headers to set when the rule matches. Values are literal, except "{header:NAME}" is replaced with the downstream request header value (empty when absent).',
+  },
+];
+
 const PROVIDER_DESCRIPTION =
   "An upstream provider. Keys that do not apply to the provider kind are ignored with a warning.";
 
 const MODEL_DESCRIPTION = "A model alias definition.";
+
+const REQUEST_HEADERS_DESCRIPTION =
+  "Downstream request header forwarding. Reserved auth, cookie, hop-by-hop, content and accept headers are never forwarded automatically.";
+
+const HEADER_RULE_DESCRIPTION =
+  "A conditional upstream request header rule. All specified conditions must match; rules are applied in config order.";
 
 export const ROOT_SECTIONS: readonly RootSectionSpec[] = [
   {
@@ -342,6 +436,20 @@ export const ROOT_SECTIONS: readonly RootSectionSpec[] = [
     description: "Upstream model discovery for GET /v1/models.",
     fields: DISCOVERY_FIELDS,
   },
+  {
+    key: "request_headers",
+    kind: "object",
+    description: REQUEST_HEADERS_DESCRIPTION,
+    fields: REQUEST_HEADERS_FIELDS,
+  },
+  {
+    key: "header_rules",
+    kind: "array",
+    description: "Ordered conditional upstream request header rules.",
+    itemRef: "header_rule",
+    itemDescription: HEADER_RULE_DESCRIPTION,
+    itemFields: HEADER_RULE_FIELDS,
+  },
 ];
 
 function keysOf(fields: readonly FieldSpec[]): string[] {
@@ -370,6 +478,8 @@ export const CONFIG_KEYS = {
   auth: keysOf(AUTH_FIELDS),
   responses: keysOf(RESPONSES_FIELDS),
   discovery: keysOf(DISCOVERY_FIELDS),
+  requestHeaders: keysOf(REQUEST_HEADERS_FIELDS),
+  headerRule: keysOf(HEADER_RULE_FIELDS),
   model: keysOf(MODEL_FIELDS),
   providerCommon: keysOf(PROVIDER_COMMON_FIELDS),
 };

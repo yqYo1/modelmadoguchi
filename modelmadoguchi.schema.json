@@ -41,6 +41,16 @@
     },
     "discovery": {
       "$ref": "#/$defs/discovery"
+    },
+    "request_headers": {
+      "$ref": "#/$defs/request_headers"
+    },
+    "header_rules": {
+      "type": "array",
+      "description": "Ordered conditional upstream request header rules.",
+      "items": {
+        "$ref": "#/$defs/header_rule"
+      }
     }
   },
   "$defs": {
@@ -192,6 +202,103 @@
           "exclusiveMinimum": 0,
           "default": 10000,
           "description": "Timeout in milliseconds for each upstream model-list request."
+        }
+      }
+    },
+    "request_headers": {
+      "type": "object",
+      "description": "Downstream request header forwarding. Reserved auth, cookie, hop-by-hop, content and accept headers are never forwarded automatically.",
+      "additionalProperties": true,
+      "properties": {
+        "forward": {
+          "type": "boolean",
+          "default": true,
+          "description": "Whether downstream request headers are forwarded to the upstream request. Reserved headers (authorization, auth, cookie, hop-by-hop, content-type/encoding and accept headers) are never forwarded automatically."
+        },
+        "exclude": {
+          "type": "array",
+          "default": [],
+          "description": "Additional downstream header names that are not forwarded. Names are case-insensitive.",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "header_rule": {
+      "type": "object",
+      "description": "A conditional upstream request header rule. All specified conditions must match; rules are applied in config order.",
+      "additionalProperties": true,
+      "properties": {
+        "models": {
+          "type": "array",
+          "description": "Patterns matched against the trimmed downstream request \"model\" value (an alias or \"provider/model\"). Supports \"*\" wildcards; any match satisfies this condition.",
+          "items": {
+            "type": "string"
+          }
+        },
+        "upstream_models": {
+          "type": "array",
+          "description": "Patterns matched against the resolved upstream model id from the target (before provider-specific normalization). Supports \"*\" wildcards; any match satisfies this condition.",
+          "items": {
+            "type": "string"
+          }
+        },
+        "providers": {
+          "type": "array",
+          "description": "Patterns matched against the configured provider name. Supports \"*\" wildcards; any match satisfies this condition.",
+          "items": {
+            "type": "string"
+          }
+        },
+        "provider_kinds": {
+          "type": "array",
+          "description": "Patterns matched against the configured provider kind (openai-chat, openai-responses, anthropic, google, auto). Supports \"*\" wildcards.",
+          "items": {
+            "type": "string"
+          }
+        },
+        "upstream_kinds": {
+          "type": "array",
+          "description": "Patterns matched against the effective upstream wire kind after auto resolution (openai-chat, openai-responses, anthropic, google). Supports \"*\" wildcards.",
+          "items": {
+            "type": "string"
+          }
+        },
+        "request_headers": {
+          "type": "object",
+          "description": "Downstream request header conditions: header name (case-insensitive) to value pattern. Every listed header must exist and match. Supports \"*\" wildcards in values.",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "header_exists": {
+          "type": "array",
+          "description": "Downstream header names that must all be present (case-insensitive).",
+          "items": {
+            "type": "string"
+          }
+        },
+        "header_absent": {
+          "type": "array",
+          "description": "Downstream header names that must all be absent (case-insensitive).",
+          "items": {
+            "type": "string"
+          }
+        },
+        "remove": {
+          "type": "array",
+          "description": "Upstream header names to remove when the rule matches (case-insensitive).",
+          "items": {
+            "type": "string"
+          }
+        },
+        "set": {
+          "type": "object",
+          "description": "Upstream headers to set when the rule matches. Values are literal, except \"{header:NAME}\" is replaced with the downstream request header value (empty when absent).",
+          "additionalProperties": {
+            "type": "string"
+          }
         }
       }
     }

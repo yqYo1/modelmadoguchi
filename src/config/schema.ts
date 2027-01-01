@@ -6,12 +6,14 @@ import {
   CONFIG_DEFAULTS,
   CONFIG_KEYS,
   DISCOVERY_FIELDS,
+  HEADER_RULE_FIELDS,
   MAX_TOKENS_FIELDS,
   MODEL_FIELDS,
   PROVIDER_FIELDS,
   PROVIDER_KIND_FIELD,
   PROVIDER_KINDS,
   PROVIDER_OPTION_KEYS,
+  REQUEST_HEADERS_FIELDS,
   RESPONSES_FIELDS,
   SERVER_FIELDS,
   type FieldContext,
@@ -67,6 +69,24 @@ export interface DiscoveryConfig {
   timeoutMs: number;
 }
 
+export interface RequestHeadersConfig {
+  forward: boolean;
+  exclude: string[];
+}
+
+export interface HeaderRuleConfig {
+  models?: string[];
+  upstreamModels?: string[];
+  providers?: string[];
+  providerKinds?: string[];
+  upstreamKinds?: string[];
+  requestHeaders?: Record<string, string>;
+  headerExists?: string[];
+  headerAbsent?: string[];
+  set?: Record<string, string>;
+  remove?: string[];
+}
+
 export interface Config {
   server: ServerConfig;
   auth: AuthConfig;
@@ -74,6 +94,8 @@ export interface Config {
   models: Record<string, ModelConfig>;
   responses: ResponsesStateConfig;
   discovery?: DiscoveryConfig;
+  requestHeaders: RequestHeadersConfig;
+  headerRules: HeaderRuleConfig[];
 }
 
 export interface ConfigParseResult {
@@ -276,6 +298,25 @@ function requireStringRecord(record: Record<string, unknown>, key: string): Reco
   return result;
 }
 
+function requireStringArray(record: Record<string, unknown>, key: string): string[] {
+  const value = readStringArray(record[key]);
+  if (value === undefined) throw new Error(`internal: ${key} must be an array of strings`);
+  return value;
+}
+
+function optionalStringArray(record: Record<string, unknown>, key: string): string[] | undefined {
+  if (record[key] === undefined) return undefined;
+  return requireStringArray(record, key);
+}
+
+function optionalStringRecord(
+  record: Record<string, unknown>,
+  key: string,
+): Record<string, string> | undefined {
+  if (record[key] === undefined) return undefined;
+  return requireStringRecord(record, key);
+}
+
 function requireMaxTokensField(record: Record<string, unknown>, key: string): MaxTokensField {
   const value = requireString(record, key);
   if (!isMaxTokensField(value)) throw new Error(`internal: ${key} is not a valid max tokens field`);
@@ -433,6 +474,55 @@ function parseDiscovery(value: unknown, warnings: string[]): DiscoveryConfig {
   };
 }
 
+function parseRequestHeaders(value: unknown, warnings: string[]): RequestHeadersConfig {
+  const record = value === undefined ? {} : expectRecord(value, "request_headers");
+  if (value !== undefined) {
+    warnUnknown(record, CONFIG_KEYS.requestHeaders, "request_headers", warnings);
+  }
+  const parsed = parseFields(record, "request_headers", REQUEST_HEADERS_FIELDS, {});
+  return {
+    forward: requireBoolean(parsed, "forward"),
+    exclude: requireStringArray(parsed, "exclude"),
+  };
+}
+
+function parseHeaderRule(raw: unknown, index: number, warnings: string[]): HeaderRuleConfig {
+  const path = `header_rules[${index}]`;
+  const record = expectRecord(raw, path);
+  warnUnknown(record, CONFIG_KEYS.headerRule, path, warnings);
+  const parsed = parseFields(record, path, HEADER_RULE_FIELDS, {});
+  const rule: HeaderRuleConfig = {};
+  const models = optionalStringArray(parsed, "models");
+  if (models !== undefined) rule.models = models;
+  const upstreamModels = optionalStringArray(parsed, "upstreamModels");
+  if (upstreamModels !== undefined) rule.upstreamModels = upstreamModels;
+  const providers = optionalStringArray(parsed, "providers");
+  if (providers !== undefined) rule.providers = providers;
+  const providerKinds = optionalStringArray(parsed, "providerKinds");
+  if (providerKinds !== undefined) rule.providerKinds = providerKinds;
+  const upstreamKinds = optionalStringArray(parsed, "upstreamKinds");
+  if (upstreamKinds !== undefined) rule.upstreamKinds = upstreamKinds;
+  const requestHeaders = optionalStringRecord(parsed, "requestHeaders");
+  if (requestHeaders !== undefined) rule.requestHeaders = requestHeaders;
+  const headerExists = optionalStringArray(parsed, "headerExists");
+  if (headerExists !== undefined) rule.headerExists = headerExists;
+  const headerAbsent = optionalStringArray(parsed, "headerAbsent");
+  if (headerAbsent !== undefined) rule.headerAbsent = headerAbsent;
+  const set = optionalStringRecord(parsed, "set");
+  if (set !== undefined) rule.set = set;
+  const remove = optionalStringArray(parsed, "remove");
+  if (remove !== undefined) rule.remove = remove;
+  return rule;
+}
+
+function parseHeaderRules(value: unknown, warnings: string[]): HeaderRuleConfig[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) {
+    throw new ConfigError("header_rules must be an array of tables ([[header_rules]])");
+  }
+  return value.map((item, index) => parseHeaderRule(item, index, warnings));
+}
+
 export function parseConfig(raw: unknown, options: ParseConfigOptions = {}): ConfigParseResult {
   const env = options.env ?? process.env;
   const warnings: string[] = [];
@@ -444,13 +534,15 @@ export function parseConfig(raw: unknown, options: ParseConfigOptions = {}): Con
   const models = parseModels(root.models, providers, warnings);
   const responses = parseResponses(root.responses, warnings);
   const discovery = parseDiscovery(root.discovery, warnings);
+  const requestHeaders = parseRequestHeaders(root.request_headers, warnings);
+  const headerRules = parseHeaderRules(root.header_rules, warnings);
   if (auth.apiKeys.length === 0) {
     throw new ConfigError(
       "No downstream API keys configured. Set [auth] api_keys or MODELMADOGUCHI_API_KEYS.",
     );
   }
   return {
-    config: { server, auth, providers, models, responses, discovery },
+    config: { server, auth, providers, models, responses, discovery, requestHeaders, headerRules },
     warnings,
   };
 }

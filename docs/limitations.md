@@ -23,6 +23,26 @@ present state, not a roadmap.
   and Google, also the native auth header). Only point `auto` at a trusted
   catalog endpoint.
 
+## Request headers
+
+- Only downstream request headers are forwarded; upstream response headers are
+  not copied to the downstream response.
+- Forwarding and `[[header_rules]]` apply to chat, Responses, and embeddings
+  upstream requests. Model discovery and `auto` catalog fetches use their own
+  headers.
+- Reserved auth, cookie, hop-by-hop, body/encoding, and accept headers are never
+  forwarded automatically. Rules can set them explicitly, but adapter-managed
+  auth and content negotiation headers still win.
+- Rule conditions inspect the original downstream request headers, not headers
+  changed by earlier rules. Patterns are exact matches or `*` wildcards, not
+  regular expressions. A missing `{header:NAME}` placeholder becomes an empty
+  string.
+- There is no per-provider forwarding switch. Disable forwarding globally with
+  `[request_headers] forward = false` and use provider-scoped rules to copy only
+  the headers you need, or exclude specific names globally. Forwarded
+  downstream headers can affect upstream behavior, so expose the proxy only to
+  trusted clients.
+
 ## Responses API state
 
 - Conversation state for `previous_response_id` is in memory only and is lost on

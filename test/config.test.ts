@@ -51,6 +51,8 @@ describe("parseConfig defaults", () => {
     expect(result.config.models).toEqual({});
     expect(result.config.responses).toEqual({ ttlSeconds: 3600, maxEntries: 1000 });
     expect(result.config.discovery).toEqual({ enabled: true, ttlSeconds: 0, timeoutMs: 10_000 });
+    expect(result.config.requestHeaders).toEqual({ forward: true, exclude: [] });
+    expect(result.config.headerRules).toEqual([]);
   });
 
   test("defaults each provider kind", () => {
@@ -488,5 +490,86 @@ describe("parseConfig invalid discovery values", () => {
         configError(() => parse({ auth: AUTH, discovery: { timeout_ms: timeout } })).message,
       ).toBe("discovery.timeout_ms must be a positive number");
     }
+  });
+});
+
+describe("parseConfig request headers and rules", () => {
+  test("parses forwarding settings and ordered header rules", () => {
+    const result = parse({
+      auth: AUTH,
+      request_headers: { forward: false, exclude: ["x-internal"] },
+      header_rules: [
+        {
+          models: ["alias-*"],
+          upstream_models: ["up-*"],
+          providers: ["p"],
+          provider_kinds: ["auto"],
+          upstream_kinds: ["anthropic"],
+          request_headers: { "x-client-session": "ses_*" },
+          header_exists: ["x-a"],
+          header_absent: ["x-b"],
+          set: { "x-mapped": "{header:x-client-session}" },
+          remove: ["x-debug"],
+        },
+      ],
+    });
+    expect(result.warnings).toEqual([]);
+    expect(result.config.requestHeaders).toEqual({ forward: false, exclude: ["x-internal"] });
+    expect(result.config.headerRules).toEqual([
+      {
+        models: ["alias-*"],
+        upstreamModels: ["up-*"],
+        providers: ["p"],
+        providerKinds: ["auto"],
+        upstreamKinds: ["anthropic"],
+        requestHeaders: { "x-client-session": "ses_*" },
+        headerExists: ["x-a"],
+        headerAbsent: ["x-b"],
+        set: { "x-mapped": "{header:x-client-session}" },
+        remove: ["x-debug"],
+      },
+    ]);
+  });
+
+  test("warns about unknown keys in request_headers and header_rules", () => {
+    const result = parse({
+      auth: AUTH,
+      request_headers: { extra: 1 },
+      header_rules: [{ extra: 1 }],
+    });
+    expect(result.warnings).toEqual([
+      'Unsupported config key "request_headers.extra" ignored.',
+      'Unsupported config key "header_rules[0].extra" ignored.',
+    ]);
+  });
+});
+
+describe("parseConfig invalid request headers and rules", () => {
+  test("rejects invalid forwarding and rule values", () => {
+    expect(configError(() => parse({ auth: AUTH, request_headers: "x" })).message).toBe(
+      "request_headers must be a table/object",
+    );
+    expect(
+      configError(() => parse({ auth: AUTH, request_headers: { forward: "yes" } })).message,
+    ).toBe("request_headers.forward must be a boolean");
+    expect(
+      configError(() => parse({ auth: AUTH, request_headers: { exclude: "x" } })).message,
+    ).toBe("request_headers.exclude must be an array of strings");
+    expect(configError(() => parse({ auth: AUTH, header_rules: "x" })).message).toBe(
+      "header_rules must be an array of tables ([[header_rules]])",
+    );
+    expect(configError(() => parse({ auth: AUTH, header_rules: ["x"] })).message).toBe(
+      "header_rules[0] must be a table/object",
+    );
+    expect(configError(() => parse({ auth: AUTH, header_rules: [{ models: "x" }] })).message).toBe(
+      "header_rules[0].models must be an array of strings",
+    );
+    expect(configError(() => parse({ auth: AUTH, header_rules: [{ set: "x" }] })).message).toBe(
+      "header_rules[0].set must be a table of strings",
+    );
+    expect(
+      configError(() => parse({ auth: AUTH, header_rules: [{ request_headers: { x: 1 } }] }))
+        .message,
+    ).toBe("header_rules[0].request_headers.x must be a string");
   });
 });

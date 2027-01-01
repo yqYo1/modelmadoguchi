@@ -81,6 +81,7 @@ async function resolveTarget(
   model: string,
   deps: Deps,
   operation: CatalogOperation,
+  requestHeaders: Headers,
 ): Promise<ResolvedTarget> {
   return resolveModelTarget({
     model,
@@ -88,6 +89,7 @@ async function resolveTarget(
     env: deps.env,
     catalog: deps.catalog,
     operation,
+    requestHeaders,
   });
 }
 
@@ -112,7 +114,7 @@ async function streamBody(
 
 async function handleChat(c: Context, deps: Deps): Promise<Response> {
   const parsed = parseChatRequest(await readJsonBody(c.req.raw));
-  const target = await resolveTarget(parsed.request.model, deps, "chat");
+  const target = await resolveTarget(parsed.request.model, deps, "chat", c.req.raw.headers);
   const ir: IRRequest = { ...parsed.request, model: target.model };
   const adapter = getAdapter(target.provider.kind);
   const upstream = adapter.buildRequest(target, ir, { stream: parsed.stream });
@@ -170,7 +172,7 @@ async function* responsesEvents(
 
 async function handleResponses(c: Context, deps: Deps): Promise<Response> {
   const parsed = parseResponsesRequest(await readJsonBody(c.req.raw));
-  const target = await resolveTarget(parsed.request.model, deps, "chat");
+  const target = await resolveTarget(parsed.request.model, deps, "chat", c.req.raw.headers);
   const previous =
     parsed.previousResponseId === undefined ? undefined : deps.store.get(parsed.previousResponseId);
   if (parsed.previousResponseId !== undefined && previous === undefined) {
@@ -235,7 +237,7 @@ async function handleResponses(c: Context, deps: Deps): Promise<Response> {
 
 async function handleEmbeddings(c: Context, deps: Deps): Promise<Response> {
   const parsed = parseEmbeddingsRequest(await readJsonBody(c.req.raw));
-  const target = await resolveTarget(parsed.model, deps, "embeddings");
+  const target = await resolveTarget(parsed.model, deps, "embeddings", c.req.raw.headers);
   const adapter = getAdapter(target.provider.kind);
   if (adapter.buildEmbeddingRequest === undefined || adapter.parseEmbeddingResponse === undefined) {
     throw badRequest(

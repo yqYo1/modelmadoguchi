@@ -27,5 +27,7 @@ describe("modelmadoguchi.example.toml", () => {
       claude: { target: "anthropic/claude-sonnet-4-5" },
     });
     expect(result.config.discovery).toEqual({ enabled: true, ttlSeconds: 0, timeoutMs: 10_000 });
+    expect(result.config.requestHeaders).toEqual({ forward: true, exclude: [] });
+    expect(result.config.headerRules).toEqual([]);
   });
 });

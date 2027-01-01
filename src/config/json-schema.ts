@@ -89,9 +89,16 @@ export function buildConfigSchema(): JsonSchema {
     if (section.kind === "object") {
       properties[section.key] = schemaRef(section.key);
       defs[section.key] = objectSchema(section.description, section.fields);
-    } else {
+    } else if (section.kind === "map") {
       properties[section.key] = mapSchema(section, section.valueRef);
       defs[section.valueRef] = objectSchema(section.itemDescription, section.itemFields);
+    } else {
+      properties[section.key] = {
+        type: "array",
+        description: section.description,
+        items: schemaRef(section.itemRef),
+      };
+      defs[section.itemRef] = objectSchema(section.itemDescription, section.itemFields);
     }
   }
   return {

@@ -93,8 +93,10 @@ describe("buildConfigSchema root", () => {
     expect(sortedKeys(defs)).toEqual([
       "auth",
       "discovery",
+      "header_rule",
       "model",
       "provider",
+      "request_headers",
       "responses",
       "server",
     ]);
@@ -109,6 +111,7 @@ describe("buildConfigSchema section properties", () => {
       { name: "auth", keys: CONFIG_KEYS.auth },
       { name: "responses", keys: CONFIG_KEYS.responses },
       { name: "discovery", keys: CONFIG_KEYS.discovery },
+      { name: "request_headers", keys: CONFIG_KEYS.requestHeaders },
       { name: "model", keys: CONFIG_KEYS.model },
     ];
     for (const section of sections) {
@@ -123,6 +126,16 @@ describe("buildConfigSchema section properties", () => {
       sorted([...CONFIG_KEYS.providerCommon, ...kindSpecific]),
     );
     expect(provider.required).toEqual(["kind"]);
+  });
+
+  test("header_rules is an array of header_rule objects", () => {
+    const schema = buildConfigSchema();
+    const rules = propertyOf(schema, "header_rules");
+    expect(rules.type).toBe("array");
+    expect(rules.items).toEqual({ $ref: "#/$defs/header_rule" });
+    expect(sortedKeys(propertiesOf(defOf(schema, "header_rule")))).toEqual(
+      sorted(CONFIG_KEYS.headerRule),
+    );
   });
 });
 
