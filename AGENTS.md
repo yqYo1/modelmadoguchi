@@ -3,13 +3,38 @@
 ## Scope
 
 ModelMadoguchi is a small multi-provider LLM reverse proxy (Bun + TypeScript +
-Hono). User-facing behavior and configuration belong in `README.md`; this file
-holds durable operating rules for agents working on the repository.
+Hono). `README.md` is the project overview. `docs/` holds the shared
+documentation for humans and agents; `docs/index.md` is its entry point. This
+file holds durable operating rules for agents only and is not mentioned in
+`README.md` or `docs/`.
+
+## Documentation
+
+- `README.md` stays an overview: what the project is, high-level capabilities,
+  and links into `docs/`.
+- `docs/` is the single home for user-facing behavior, configuration, API,
+  architecture, development, and limitations. Keep one home per fact; link
+  instead of repeating.
+- Update the relevant `docs/` page when user-facing behavior or configuration
+  changes. Keep `docs/index.md` complete.
+- Never mention or link to `AGENTS.md` from `README.md` or `docs/`. Agents
+  receive this file from the harness; human-facing docs must stand on their own.
+- `test/docs.test.ts` checks internal docs links, index coverage, and that
+  README/docs do not reference `AGENTS.md`.
+
+## Where to look
+
+Start at [docs/index.md](docs/index.md). Key pages:
+
+- [Architecture and extension rules](docs/architecture.md)
+- [Configuration contract and CLI/environment](docs/configuration.md)
+- [Lint/type rules, testing, config schema, dependency updates, Git workflow](docs/development.md)
+- [Current limitations](docs/limitations.md)
 
 ## Commands
 
 ```sh
-nix develop                 # toolchain: bun, biome, treefmt, tombi, typos, ...
+nix develop                 # toolchain: bun, biome, treefmt, tombi, typos, actionlint, ...
 bun install --frozen-lockfile
 bun run dev                 # watch mode
 bun run start               # run the proxy
@@ -20,8 +45,8 @@ bun test                    # bun test
 bun run schema              # regenerate modelmadoguchi.schema.json locally
 bun run schema:check        # local check; CI does not gate on committed schema
 bun run verify              # lint + typecheck + test
-nix fmt                     # all formatters (Nix, TOML, TS/JS/JSON/MD/YAML, ...)
-nix flake check             # formatting, lint, typecheck, tests, schema, tombi, build
+nix fmt                     # format/lint Nix, TOML, TS/JS/JSON/MD/YAML, shell, workflows, typos
+nix flake check             # formatting, lint, typecheck, tests, schema, tombi, build, smoke
 nix build                   # compiled binary
 nix run . -- --help         # run the artifact
 ```
@@ -30,40 +55,20 @@ Run the narrowest relevant check first, then `bun run verify` and
 `nix flake check` before handing work back. Do not claim a check passed without
 running it.
 
-Dependency updates are automated by `.github/workflows/update-dependencies.yml`
-(daily and `workflow_dispatch`): it updates `flake.lock`, Bun dependencies
-within `package.json` ranges, the `node_modules` `outputHash` in `default.nix`,
-and SHA-pinned GitHub Actions within their current major version, then
-auto-merges the `automation/update-dependencies` PR after `ci` passes. Major
-Bun dependency and GitHub Actions updates remain manual. When changing
-`bun.lock`, `package.json`, or the nixpkgs Bun version manually, recompute the
-`outputHash` with `scripts/update-dependencies.sh` (it forces a FOD build with
-a fake hash so a cached old output cannot hide the change) and run
-`nix flake check`.
-
 ## Architecture
 
-- `src/ir/`: provider-agnostic request/response/stream types and helpers.
-- `src/adapters/<kind>/`: upstream wire translation (`openai-chat`,
-  `openai-responses`, `anthropic`, `google`). Adapters only see IR types.
-- `src/downstream/`: downstream API parsing/formatting (`chat`, `responses`,
-  `embeddings`, `models`).
-- `src/config/`: TOML config parsing/validation and shared schema definitions.
-- `src/routing/`: model alias / `provider/model` resolution and upstream model
-  list discovery (`discovery.ts`).
-- `src/responses/store.ts`: in-memory Responses conversation state.
-- `src/server/`: SSE, upstream HTTP, response helpers, logging.
-- `src/app.ts`, `src/index.ts`: Hono app and CLI entry point.
-
-New provider formats belong behind `UpstreamAdapter`; do not add provider
-conditionals to `src/app.ts` or `src/downstream/`.
+Read [docs/architecture.md](docs/architecture.md) for the code layout and request
+flow. Put provider-specific wire translation in `src/adapters/<kind>/` behind
+`UpstreamAdapter`; adapters see only IR types. Keep `src/app.ts` and
+`src/downstream/` provider-agnostic.
 
 ## Configuration compatibility
 
-Unknown or not-yet-supported config keys must be **ignored with a warning** and
-the server must still start. Do not reject unknown config keys. Supported keys
-with invalid values are startup errors. Do not add config keys for
-not-yet-implemented features (fallback routing is currently architecture-only).
+Preserve the contract in [docs/configuration.md](docs/configuration.md):
+unknown or not-yet-supported config keys are ignored with a warning and the
+server still starts; invalid values for supported keys fail startup. Do not add
+config keys for not-yet-implemented features (fallback routing is currently
+architecture-only).
 
 ## Generated config schema
 
@@ -75,46 +80,40 @@ not-yet-implemented features (fallback routing is currently architecture-only).
   The parser (`src/config/schema.ts`) and the JSON Schema generator
   (`src/config/json-schema.ts`) both consume it.
 - Add or change a config field by editing `src/config/spec.ts` (plus typed
-  config fields/mappings and consumers when the value is used at runtime).
-  Adding a field must not require editing `src/config/json-schema.ts`; keep
-  that file a generic spec-to-JSON-Schema converter.
+  config fields, mappings, and consumers when the value is used at runtime).
+  Keep `src/config/json-schema.ts` a generic spec-to-JSON-Schema converter.
 - Keep config field definitions under `src/config/` so the path filter of
-  `.github/workflows/update-schema.yml` triggers. Update the workflow paths if
+  `.github/workflows/update-schema.yml` triggers; update the workflow paths if
   the definitions move.
-- CI checks that a fresh schema can be generated (the `schema` flake check) and
-  validates TOML files including the example against that freshly generated
-  schema (the `tombi` flake check). It does not require or compare the committed
-  `modelmadoguchi.schema.json`; PRs need not regenerate it. On pushes to `main`
-  that touch config definitions, `.github/workflows/update-schema.yml`
-  regenerates the schema, auto-merges the update after `ci` passes, and
-  verifies `ci` on `main`. `bun run schema` / `bun run schema:check` are local
-  conveniences only.
+- CI checks that a fresh schema can be generated and validates TOML files
+  against the freshly generated schema. It does not require the committed
+  schema to be updated in a PR; `main` updates it automatically. See
+  [docs/development.md](docs/development.md) for the full workflow.
 
-## Lint and type rules
+## Code and tests
 
-Biome is strict on purpose: no `any`, no non-null assertions, no unsafe `as`
-casts (use type guards), no empty catch blocks, no floating promises, functions
-at most 60 lines, cognitive complexity at most 15, at most 6 parameters, at
-most 4 nested blocks/callbacks, no `console.log` (use `console.error`, `info`,
-or `warn`). Keep functions small and pure where possible. Use `import type` for
-types. Do not silence lint/type errors with suppression comments; fix the
-underlying issue.
+Before editing source or tests, read [docs/development.md](docs/development.md)
+in full; it defines the Biome lint/type rules, testing policy, and Git workflow.
+Keep these hard rules in mind:
 
-## Testing
-
-- Tests live in `test/` and use `bun:test`.
+- Do not silence lint or type errors with suppression comments; fix the
+  underlying issue.
+- Tests live in `test/` and use `bun:test`; never call real providers or require
+  real API keys.
 - Prefer pure functions and dependency injection (`now`, `env`) over globals.
-- Integration tests use local mock upstreams (`Bun.serve` on port 0); never
-  call real providers or require real API keys.
-- Cover normal, edge, empty, null/undefined, invalid-input, error, and
-  regression cases. Verify a new test fails when the behavior it guards is
-  broken.
+
+## Dependency updates
+
+Dependency updates are automated by `.github/workflows/update-dependencies.yml`;
+see [docs/development.md](docs/development.md) for the workflow. When changing
+`bun.lock`, `package.json`, or the nixpkgs Bun version manually, run
+`scripts/update-dependencies.sh` and `nix flake check`.
 
 ## Git and review
 
 - Work happens in a git worktree; never commit directly to the default branch.
 - Commit messages and PR titles/bodies default to English and Conventional
-  Commits.
+  Commits; see [docs/development.md](docs/development.md).
 - Do not merge a PR without explicit user authorization.
-- Never put real API keys or secrets in tracked files; `modelmadoguchi.toml`
-  is gitignored.
+- Never put real API keys or secrets in tracked files; `modelmadoguchi.toml` is
+  gitignored.
