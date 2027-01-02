@@ -70,11 +70,17 @@ into the image.
 
 - Default port: `8787` (`EXPOSE 8787`). Adjust `server.port` or pass `--port`.
 - Default config path: `/etc/modelmadoguchi/modelmadoguchi.toml`.
+- Runtime mode: `NODE_ENV=production`, so `Bun.serve` uses production behavior
+  instead of development error pages or source maps.
 - User: `nonroot:nonroot` (UID/GID 65532).
 - Health check: `GET /healthz`. The image has no shell or curl, so it does not
   define a `HEALTHCHECK`; probe it from the host or orchestrator.
 - A read-only root filesystem works: use `docker run --read-only ...` or
   `podman run --read-only ...`.
+- The image runs the compiled JIT executable; AOT (`bun compile` / `--aot`) is
+  not used. Throughput is lower for the first few seconds after startup while
+  hot functions tier up, so `/healthz` readiness does not mean the JIT is fully
+  warm. See [Architecture](architecture.md) for the runtime policy.
 - The server keeps `previous_response_id` state in memory; it is lost when the
   container is replaced. No writable volume is required.
 

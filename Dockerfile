@@ -46,6 +46,10 @@ COPY --from=builder /out/modelmadoguchi /usr/local/bin/modelmadoguchi
 # pass `--config` to override it. The default command binds all interfaces so
 # published container ports work; `server.host` from the config is used only
 # when the caller overrides the command without `--host`.
+#
+# Bun 1.4.x runs Bun.serve in development mode unless NODE_ENV=production, so
+# set it explicitly for production behavior.
+ENV NODE_ENV=production
 ENV MODELMADOGUCHI_CONFIG=/etc/modelmadoguchi/modelmadoguchi.toml
 EXPOSE 8787
 STOPSIGNAL SIGTERM

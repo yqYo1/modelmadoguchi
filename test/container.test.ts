@@ -49,6 +49,10 @@ describe("container image", () => {
     );
     expect(dockerfile).toMatch(/^COPY --from=builder \S+ \/usr\/local\/bin\/modelmadoguchi$/m);
     expect(dockerfile).toMatch(/^USER nonroot:nonroot$/m);
+    expect(dockerfile).toMatch(/^ENV NODE_ENV=production$/m);
+    expect(dockerfile).toMatch(
+      /^ENV MODELMADOGUCHI_CONFIG=\/etc\/modelmadoguchi\/modelmadoguchi\.toml$/m,
+    );
   });
 
   test("dockerignore excludes local state and secrets", async () => {
