@@ -42,7 +42,7 @@ let
 
     outputHashMode = "recursive";
     outputHashAlgo = "sha256";
-    outputHash = "sha256-GJ1j9KrgXhUQ8hCIXiOORnHY3R1tZKFTDP3a7QGyy80=";
+    outputHash = "sha256-MIoCeLzLGqW24q9Hik5g3gY85b4hCmWJ6DaUmG3z9Pc=";
 
     buildPhase = ''
       runHook preBuild
