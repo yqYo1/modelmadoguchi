@@ -48,18 +48,20 @@
         let
           system = pkgs.stdenv.hostPlatform.system;
           package = pkgs.callPackage ./default.nix { };
-          checks = import ./nix/checks.nix { inherit pkgs package; };
+          containerPayload = pkgs.callPackage ./nix/container.nix { inherit package; };
+          checks = import ./nix/checks.nix { inherit pkgs package containerPayload; };
           treefmt = treefmtEval.${system}.config.build;
         in
         {
           packages = {
             default = package;
             modelmadoguchi = package;
+            container-payload = containerPayload;
           };
 
           # `nix flake check` runs every gate: the artifact itself, formatting,
-          # lint, typecheck, tests, config schema generation and TOML lint, and
-          # a smoke run of the compiled binary.
+          # lint, typecheck, tests, config schema generation and TOML lint, a
+          # smoke run of the compiled binary, and the container payload check.
           checks = {
             default = package;
             # Use the filtered project source rather than `self`: in a git
@@ -73,6 +75,7 @@
               schema
               tombi
               smoke
+              container
               ;
           };
 

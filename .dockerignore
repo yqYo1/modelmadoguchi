@@ -1,0 +1,17 @@
+# Keep the container build context small and free of local state or secrets.
+.git
+.agents
+.agent-notes
+.direnv
+.github
+.tmp-check
+.worktree
+node_modules
+dist
+coverage
+result
+result-*
+modelmadoguchi.toml
+.env
+.env.*
+*.log

@@ -13,24 +13,25 @@ documentation rules, config schema, dependency updates, and Git workflow.
 
 ## Commands
 
-| Command                                       | Purpose                                                                                    |
-| --------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `nix develop`                                 | Enter the dev shell with the pinned toolchain.                                             |
-| `bun install --frozen-lockfile`               | Install dependencies from `bun.lock`.                                                      |
-| `bun run dev`                                 | Run the proxy in watch mode.                                                               |
-| `bun run start`                               | Run the proxy.                                                                             |
-| `bun run lint`                                | Run Biome lint.                                                                            |
-| `bun run format`                              | Run Biome format and write changes.                                                        |
-| `bun run typecheck`                           | Run `bun check`.                                                                           |
-| `bun test`                                    | Run the test suite.                                                                        |
-| `bun run schema`                              | Regenerate `modelmadoguchi.schema.json` locally.                                           |
-| `bun run schema:check`                        | Verify the committed schema is current (local convenience).                                |
-| `bun run verify`                              | Run lint, typecheck, and tests.                                                            |
-| `nix fmt`                                     | Format and lint Nix, TOML, TS/JS/JSON/Markdown/YAML, shell, workflows, and typos.          |
-| `nix flake check`                             | Run all gates: formatting, lint, typecheck, tests, config schema, TOML lint, build, smoke. |
-| `nix build`                                   | Build the compiled binary at `result/bin/modelmadoguchi`.                                  |
-| `nix run . -- --help`                         | Run the built artifact and show help.                                                      |
-| `nix run . -- --config ./modelmadoguchi.toml` | Run the built artifact with a config file.                                                 |
+| Command                                       | Purpose                                                                                                       |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `nix develop`                                 | Enter the dev shell with the pinned toolchain.                                                                |
+| `bun install --frozen-lockfile`               | Install dependencies from `bun.lock`.                                                                         |
+| `bun run dev`                                 | Run the proxy in watch mode.                                                                                  |
+| `bun run start`                               | Run the proxy.                                                                                                |
+| `bun run lint`                                | Run Biome lint.                                                                                               |
+| `bun run format`                              | Run Biome format and write changes.                                                                           |
+| `bun run typecheck`                           | Run `bun check`.                                                                                              |
+| `bun test`                                    | Run the test suite.                                                                                           |
+| `bun run schema`                              | Regenerate `modelmadoguchi.schema.json` locally.                                                              |
+| `bun run schema:check`                        | Verify the committed schema is current (local convenience).                                                   |
+| `bun run verify`                              | Run lint, typecheck, and tests.                                                                               |
+| `nix fmt`                                     | Format and lint Nix, TOML, TS/JS/JSON/Markdown/YAML, shell, workflows, and typos.                             |
+| `nix flake check`                             | Run all gates: formatting, lint, typecheck, tests, config schema, TOML lint, build, smoke, container payload. |
+| `nix build`                                   | Build the compiled binary at `result/bin/modelmadoguchi`.                                                     |
+| `nix build .#container-payload`               | Build the distroless-linked binary used by the container image.                                               |
+| `nix run . -- --help`                         | Run the built artifact and show help.                                                                         |
+| `nix run . -- --config ./modelmadoguchi.toml` | Run the built artifact with a config file.                                                                    |
 
 Run the narrowest relevant check first, then `bun run verify` and
 `nix flake check` before handing work back. Do not claim a check passed without
@@ -70,6 +71,9 @@ Biome enforces the rules in `biome.json`. The important rules are:
   consistency.
 - `test/docs.test.ts` checks internal documentation links and that
   `docs/index.md` lists every documentation page.
+- `test/container.test.ts` checks the container image's qualified/digest-pinned
+  base images, Nix builder/distroless runtime split, and `.dockerignore`
+  exclusions.
 
 ## Documentation
 
@@ -93,6 +97,20 @@ When changing `bun.lock`, `package.json`, or the nixpkgs Bun version manually,
 recompute the `outputHash` with `scripts/update-dependencies.sh` and run
 `nix flake check`. The script forces a fresh fixed-output build with a fake hash
 so a cached old output cannot hide the change.
+
+## Container image
+
+[`Dockerfile`](../Dockerfile) is a multi-stage build. The builder stage uses
+`docker.io/nixos/nix` to run `nix build .#container-payload`; the runtime stage
+is `gcr.io/distroless/base-debian12:nonroot`; the image adds only the compiled
+binary and license to that base. `nix/container.nix` produces the container
+payload by repointing the ELF interpreter from the Nix store to Debian's FHS
+loader; the normal `.#default` package keeps the Nix store interpreter for
+`nix run`. The `container` flake check asserts the payload's interpreter, and
+CI builds and smoke-tests the image with Docker and Podman.
+
+See [Container image](container.md) for build/run commands, base-image pins,
+distroless selection, and image behavior.
 
 ## Config schema
 
