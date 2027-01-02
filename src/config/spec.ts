@@ -14,10 +14,25 @@ export const MAX_TOKENS_FIELDS = ["max_tokens", "max_completion_tokens"] as cons
 
 export type MaxTokensField = (typeof MAX_TOKENS_FIELDS)[number];
 
+export const USAGE_SOURCES = [
+  "opencode-go",
+  "opencode-console",
+  "openrouter",
+  "deepseek",
+  "moonshot",
+] as const;
+
+export type UsageSourceId = (typeof USAGE_SOURCES)[number];
+
+export const USAGE_APIS = ["auto", "none", ...USAGE_SOURCES] as const;
+
+export type UsageApi = (typeof USAGE_APIS)[number];
+
 export const CONFIG_DEFAULTS = {
   server: { host: "127.0.0.1", port: 8787 },
   responses: { ttlSeconds: 3600, maxEntries: 1000 },
   discovery: { enabled: true, ttlSeconds: 0, timeoutMs: 10_000 },
+  usage: { ttlSeconds: 0, timeoutMs: 10_000 },
   provider: {
     baseUrls: {
       "openai-chat": "https://api.openai.com/v1",
@@ -28,6 +43,7 @@ export const CONFIG_DEFAULTS = {
     },
     timeoutMs: 120_000,
     discoverModels: true,
+    usageApi: "auto",
     maxTokensField: "max_completion_tokens",
     anthropicVersion: "2023-06-01",
     sendSamplingParams: true,
@@ -200,6 +216,15 @@ export const PROVIDER_FIELDS: readonly FieldSpec[] = [
       "Whether GET /v1/models may query this provider's model list. For auto, the catalog is still fetched for routing.",
   },
   {
+    key: "usage_api",
+    type: "string",
+    enum: USAGE_APIS,
+    enumMessage: (path, key) => `${path}.${key} must be one of: ${USAGE_APIS.join(", ")}`,
+    defaultValue: CONFIG_DEFAULTS.provider.usageApi,
+    description:
+      'Upstream usage API queried by GET /v1/usage: "auto" (default) detects from kind and base_url, "none" opts out, or force "opencode-go", "opencode-console", "openrouter", "deepseek", or "moonshot".',
+  },
+  {
     key: "max_tokens_field",
     type: "string",
     enum: MAX_TOKENS_FIELDS,
@@ -293,6 +318,25 @@ export const DISCOVERY_FIELDS: readonly FieldSpec[] = [
   },
 ];
 
+export const USAGE_FIELDS: readonly FieldSpec[] = [
+  {
+    key: "ttl_seconds",
+    type: "integer",
+    minimum: 0,
+    defaultValue: CONFIG_DEFAULTS.usage.ttlSeconds,
+    constraintMessage: nonNegativeIntegerMessage,
+    description: "Per-provider usage cache TTL in seconds. 0 disables caching.",
+  },
+  {
+    key: "timeout_ms",
+    type: "number",
+    exclusiveMinimum: 0,
+    defaultValue: CONFIG_DEFAULTS.usage.timeoutMs,
+    constraintMessage: positiveNumberMessage,
+    description: "Timeout in milliseconds for each upstream usage request.",
+  },
+];
+
 const PROVIDER_DESCRIPTION =
   "An upstream provider. Keys that do not apply to the provider kind are ignored with a warning.";
 
@@ -342,6 +386,12 @@ export const ROOT_SECTIONS: readonly RootSectionSpec[] = [
     description: "Upstream model discovery for GET /v1/models.",
     fields: DISCOVERY_FIELDS,
   },
+  {
+    key: "usage",
+    kind: "object",
+    description: "Upstream usage aggregation for GET /v1/usage.",
+    fields: USAGE_FIELDS,
+  },
 ];
 
 function keysOf(fields: readonly FieldSpec[]): string[] {
@@ -370,6 +420,7 @@ export const CONFIG_KEYS = {
   auth: keysOf(AUTH_FIELDS),
   responses: keysOf(RESPONSES_FIELDS),
   discovery: keysOf(DISCOVERY_FIELDS),
+  usage: keysOf(USAGE_FIELDS),
   model: keysOf(MODEL_FIELDS),
   providerCommon: keysOf(PROVIDER_COMMON_FIELDS),
 };

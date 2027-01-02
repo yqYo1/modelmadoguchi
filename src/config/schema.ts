@@ -11,17 +11,27 @@ import {
   PROVIDER_FIELDS,
   PROVIDER_KIND_FIELD,
   PROVIDER_KINDS,
-  PROVIDER_OPTION_KEYS,
   RESPONSES_FIELDS,
   SERVER_FIELDS,
+  USAGE_APIS,
+  USAGE_FIELDS,
   type FieldContext,
   type FieldSpec,
   type MaxTokensField,
   type ProviderKind,
+  type UsageApi,
 } from "./spec";
 
-export { CONFIG_DEFAULTS, CONFIG_KEYS, MAX_TOKENS_FIELDS, PROVIDER_KINDS, PROVIDER_OPTION_KEYS };
-export type { MaxTokensField, ProviderKind };
+export {
+  CONFIG_DEFAULTS,
+  CONFIG_KEYS,
+  MAX_TOKENS_FIELDS,
+  PROVIDER_KINDS,
+  PROVIDER_OPTION_KEYS,
+  USAGE_APIS,
+  USAGE_SOURCES,
+} from "./spec";
+export type { MaxTokensField, ProviderKind, UsageApi, UsageSourceId } from "./spec";
 
 /** Provider kinds that name a concrete upstream wire format. */
 export type WireProviderKind = Exclude<ProviderKind, "auto">;
@@ -35,6 +45,8 @@ export interface ProviderConfig {
   timeoutMs: number;
   /** Whether GET /v1/models may query this provider's /models endpoint. Defaults to true. */
   discoverModels?: boolean;
+  /** Upstream usage API for GET /v1/usage. Defaults to "auto" detection. */
+  usageApi?: UsageApi;
   maxTokensField: MaxTokensField;
   anthropicVersion: string;
   sendSamplingParams: boolean;
@@ -67,6 +79,12 @@ export interface DiscoveryConfig {
   timeoutMs: number;
 }
 
+export interface UsageConfig {
+  /** 0 disables caching so every GET /v1/usage reflects upstream changes. */
+  ttlSeconds: number;
+  timeoutMs: number;
+}
+
 export interface Config {
   server: ServerConfig;
   auth: AuthConfig;
@@ -74,6 +92,7 @@ export interface Config {
   models: Record<string, ModelConfig>;
   responses: ResponsesStateConfig;
   discovery?: DiscoveryConfig;
+  usage?: UsageConfig;
 }
 
 export interface ConfigParseResult {
@@ -93,6 +112,7 @@ export class ConfigError extends Error {
 }
 
 export const DEFAULT_DISCOVERY_CONFIG: DiscoveryConfig = { ...CONFIG_DEFAULTS.discovery };
+export const DEFAULT_USAGE_CONFIG: UsageConfig = { ...CONFIG_DEFAULTS.usage };
 
 export function isProviderKind(value: string): value is ProviderKind {
   return PROVIDER_KINDS.some((kind) => kind === value);
@@ -100,6 +120,10 @@ export function isProviderKind(value: string): value is ProviderKind {
 
 function isMaxTokensField(value: string): value is MaxTokensField {
   return MAX_TOKENS_FIELDS.some((field) => field === value);
+}
+
+function isUsageApi(value: string): value is UsageApi {
+  return USAGE_APIS.some((api) => api === value);
 }
 
 function expectRecord(value: unknown, path: string): Record<string, unknown> {
@@ -282,6 +306,12 @@ function requireMaxTokensField(record: Record<string, unknown>, key: string): Ma
   return value;
 }
 
+function requireUsageApi(record: Record<string, unknown>, key: string): UsageApi {
+  const value = requireString(record, key);
+  if (!isUsageApi(value)) throw new Error(`internal: ${key} is not a valid usage API`);
+  return value;
+}
+
 function parseServer(value: unknown, warnings: string[]): ServerConfig {
   const record = value === undefined ? {} : expectRecord(value, "server");
   if (value !== undefined) warnUnknown(record, CONFIG_KEYS.server, "server", warnings);
@@ -352,6 +382,7 @@ function parseProvider(name: string, value: unknown, warnings: string[]): Provid
     headers: requireStringRecord(parsed, "headers"),
     timeoutMs: requireNumber(parsed, "timeoutMs"),
     discoverModels: requireBoolean(parsed, "discoverModels"),
+    usageApi: requireUsageApi(parsed, "usageApi"),
     maxTokensField: requireMaxTokensField(parsed, "maxTokensField"),
     anthropicVersion: requireString(parsed, "anthropicVersion"),
     sendSamplingParams: requireBoolean(parsed, "sendSamplingParams"),
@@ -433,6 +464,16 @@ function parseDiscovery(value: unknown, warnings: string[]): DiscoveryConfig {
   };
 }
 
+function parseUsage(value: unknown, warnings: string[]): UsageConfig {
+  const record = value === undefined ? {} : expectRecord(value, "usage");
+  if (value !== undefined) warnUnknown(record, CONFIG_KEYS.usage, "usage", warnings);
+  const parsed = parseFields(record, "usage", USAGE_FIELDS, {});
+  return {
+    ttlSeconds: requireNumber(parsed, "ttlSeconds"),
+    timeoutMs: requireNumber(parsed, "timeoutMs"),
+  };
+}
+
 export function parseConfig(raw: unknown, options: ParseConfigOptions = {}): ConfigParseResult {
   const env = options.env ?? process.env;
   const warnings: string[] = [];
@@ -444,13 +485,14 @@ export function parseConfig(raw: unknown, options: ParseConfigOptions = {}): Con
   const models = parseModels(root.models, providers, warnings);
   const responses = parseResponses(root.responses, warnings);
   const discovery = parseDiscovery(root.discovery, warnings);
+  const usage = parseUsage(root.usage, warnings);
   if (auth.apiKeys.length === 0) {
     throw new ConfigError(
       "No downstream API keys configured. Set [auth] api_keys or MODELMADOGUCHI_API_KEYS.",
     );
   }
   return {
-    config: { server, auth, providers, models, responses, discovery },
+    config: { server, auth, providers, models, responses, discovery, usage },
     warnings,
   };
 }

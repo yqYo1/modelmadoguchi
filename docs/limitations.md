@@ -46,6 +46,37 @@ present state, not a roadmap.
   are the well-supported path.
 - Gemini embeddings do not report token usage; usage fields fall back to 0.
 
+## Usage
+
+- `GET /v1/usage` supports only five usage sources: `opencode-go`,
+  `opencode-console`, `openrouter`, `deepseek`, and `moonshot`. The default
+  `usage_api = "auto"` recognizes only the hosts and paths documented in
+  [Configuration](configuration.md#upstream-usage); other providers are omitted
+  unless `usage_api` explicitly forces a source (for example for a relay).
+- OpenAI and Anthropic admin usage APIs are not implemented, so OpenAI and
+  Anthropic providers have no auto-detected usage source.
+- Usage is account- or workspace-level data (quota windows, exported aggregate
+  usage, spend, credits, balances), not per-request token usage. Per-request
+  usage is already reported in Chat Completions and Responses responses.
+- Provider entries are reported independently: balances, spend, credits, and
+  quota percentages are not combined or summed into a single total, and
+  currencies are not converted.
+- OpenCode Console exports require a key with `Usage › Read`. The export covers
+  at most 90 days (`range` accepts only `7d`, `30d`, and `90d`). The export's day
+  and user columns are not exposed; Console usage is returned as `totals` and
+  `by_model` rows grouped by provider and model.
+- OpenRouter credits can be unavailable (for example for organization keys).
+  The provider entry still returns `status: "ok"` with the available part (for
+  example `spend` only) when the credits request fails.
+- A provider failure is reported as a `status: "error"` entry with
+  `error: { status, type, code, message }`; `GET /v1/usage` itself still returns
+  HTTP `200`. A missing upstream API key is reported as
+  `upstream_api_key_missing` without an upstream request.
+- Successful per-provider results are cached in memory for `[usage] ttl_seconds`
+  (default `0`, no cache) and keep their original `fetched_at` until they
+  expire, so results can be stale for up to the TTL; errors are never cached.
+  The cache is not persistent and is lost on restart.
+
 ## API compatibility
 
 - Only a subset of OpenAI request fields is supported. Recognized but

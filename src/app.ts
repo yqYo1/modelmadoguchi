@@ -10,6 +10,7 @@ import { formatModelsResponse } from "./downstream/models";
 import { formatResponsesResponse } from "./downstream/responses/response";
 import { parseResponsesRequest } from "./downstream/responses/request";
 import { createResponsesStream } from "./downstream/responses/stream";
+import { formatUsageResponse, parseUsageRange } from "./downstream/usage";
 import { GatewayError, badRequest, toGatewayError, unauthorized } from "./errors";
 import { createResponseAccumulator, responseToAssistantMessage } from "./ir/accumulate";
 import type { IRRequest, IRStreamEvent } from "./ir/types";
@@ -22,6 +23,7 @@ import type { ResolvedTarget } from "./routing/types";
 import { createLogger, type Logger } from "./server/log";
 import { errorResponse, jsonResponse, sseResponse } from "./server/response";
 import { readUpstreamJson, sendUpstream } from "./server/upstream";
+import { UsageService } from "./usage/service";
 import { newId } from "./util/id";
 import { parseJson } from "./util/json";
 
@@ -39,6 +41,7 @@ interface Deps {
   store: ResponseStore;
   discovery: ModelDiscovery;
   catalog: ModelCatalog;
+  usage: UsageService;
   now: () => number;
   logger: Logger;
 }
@@ -260,10 +263,19 @@ async function handleModels(deps: Deps): Promise<Response> {
   );
 }
 
-export function createApp(options: AppOptions): Hono {
-  const env = options.env ?? process.env;
-  const now = options.now ?? Date.now;
-  const logger = options.logger ?? createLogger();
+async function handleUsage(c: Context, deps: Deps): Promise<Response> {
+  const range = parseUsageRange(c.req.query("range"));
+  const generatedAt = deps.now();
+  const entries = await deps.usage.fetchAll(range);
+  return jsonResponse(formatUsageResponse(entries, generatedAt));
+}
+
+function createDeps(
+  options: AppOptions,
+  env: Readonly<Record<string, string | undefined>>,
+  now: () => number,
+  logger: Logger,
+): Deps {
   const store =
     options.store ??
     new ResponseStore({
@@ -284,15 +296,29 @@ export function createApp(options: AppOptions): Hono {
     logger,
     catalog,
   });
-  const deps: Deps = {
+  const usage = new UsageService({
+    config: options.config,
+    env,
+    now,
+    logger,
+  });
+  return {
     config: options.config,
     env,
     store,
     discovery,
     catalog,
+    usage,
     now,
     logger,
   };
+}
+
+export function createApp(options: AppOptions): Hono {
+  const env = options.env ?? process.env;
+  const now = options.now ?? Date.now;
+  const logger = options.logger ?? createLogger();
+  const deps = createDeps(options, env, now, logger);
   const app = new Hono();
   app.get("/healthz", () => jsonResponse({ status: "ok", service: "modelmadoguchi" }));
   app.use("/v1/*", async (c, next) => {
@@ -304,6 +330,7 @@ export function createApp(options: AppOptions): Hono {
   app.post("/v1/responses", (c) => handleResponses(c, deps));
   app.post("/v1/embeddings", (c) => handleEmbeddings(c, deps));
   app.get("/v1/models", () => handleModels(deps));
+  app.get("/v1/usage", (c) => handleUsage(c, deps));
   app.notFound((c) =>
     errorResponse(
       new GatewayError({

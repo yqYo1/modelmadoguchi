@@ -69,20 +69,28 @@ file is read at startup; restart the server to apply changes.
 | `ttl_seconds` | `0`     | `0` queries each provider on every `GET /v1/models`; a positive value caches per provider. |
 | `timeout_ms`  | `10000` | Positive number. Timeout for each upstream model-list request.                             |
 
+### `[usage]`
+
+| Key           | Default | Notes                                                                                                                |
+| ------------- | ------- | -------------------------------------------------------------------------------------------------------------------- |
+| `ttl_seconds` | `0`     | `0` fetches on every `GET /v1/usage`; a positive value caches successful per-provider results for that many seconds. |
+| `timeout_ms`  | `10000` | Positive number. Timeout for each upstream usage request.                                                            |
+
 ### `[providers.<name>]`
 
-| Key                    | Default                      | Notes                                                                                                                                                                                |
-| ---------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `kind`                 | required                     | One of `openai-chat`, `openai-responses`, `anthropic`, `google`, or `auto`. See [Catalog-driven native routing](#catalog-driven-native-routing-kind-auto).                           |
-| `base_url`             | provider-specific public API | Base URL; trailing slashes are stripped. The Google base URL includes the API version (`https://generativelanguage.googleapis.com/v1beta`). For `auto`, the catalog root; see below. |
-| `api_key_env`          | none                         | Name of the environment variable holding the upstream API key. Omit it for local servers that need no auth.                                                                          |
-| `headers`              | `{}`                         | Table of string headers sent upstream. Values are literal (no environment expansion); adapter auth (when configured) and `content-type`/`accept` defaults override conflicting keys. |
-| `timeout_ms`           | `120000`                     | Positive number. Upstream request timeout. Discovery uses `[discovery] timeout_ms` instead.                                                                                          |
-| `discover_models`      | `true`                       | Whether `GET /v1/models` may query this provider's model list. For `auto`, controls listing only; the catalog is still fetched for routing.                                          |
-| `max_tokens_field`     | `"max_completion_tokens"`    | `openai-chat` only (also applies to `auto` when it selects `openai-chat`). Use `"max_tokens"` for older OpenAI-compatible servers.                                                   |
-| `anthropic_version`    | `"2023-06-01"`               | `anthropic` only (also applies to `auto` when it selects `anthropic`).                                                                                                               |
-| `send_sampling_params` | `true`                       | `anthropic` only (also applies to `auto` when it selects `anthropic`). Set `false` to omit `temperature`, `top_p`, and `top_k`.                                                      |
-| `default_max_tokens`   | `8192`                       | `anthropic` only (also applies to `auto` when it selects `anthropic`). Anthropic requires `max_tokens`.                                                                              |
+| Key                    | Default                      | Notes                                                                                                                                                                                                                                     |
+| ---------------------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `kind`                 | required                     | One of `openai-chat`, `openai-responses`, `anthropic`, `google`, or `auto`. See [Catalog-driven native routing](#catalog-driven-native-routing-kind-auto).                                                                                |
+| `base_url`             | provider-specific public API | Base URL; trailing slashes are stripped. The Google base URL includes the API version (`https://generativelanguage.googleapis.com/v1beta`). For `auto`, the catalog root; see below.                                                      |
+| `api_key_env`          | none                         | Name of the environment variable holding the upstream API key. Omit it for local servers that need no auth.                                                                                                                               |
+| `headers`              | `{}`                         | Table of string headers sent upstream. Values are literal (no environment expansion); adapter auth (when configured) and `content-type`/`accept` defaults override conflicting keys.                                                      |
+| `timeout_ms`           | `120000`                     | Positive number. Upstream request timeout. Discovery uses `[discovery] timeout_ms` and usage uses `[usage] timeout_ms` instead.                                                                                                           |
+| `discover_models`      | `true`                       | Whether `GET /v1/models` may query this provider's model list. For `auto`, controls listing only; the catalog is still fetched for routing.                                                                                               |
+| `usage_api`            | `"auto"`                     | Upstream usage API for `GET /v1/usage`: `auto` (default) detects from `kind` and `base_url`, `none` opts out, or force `opencode-go`, `opencode-console`, `openrouter`, `deepseek`, or `moonshot`. See [Upstream usage](#upstream-usage). |
+| `max_tokens_field`     | `"max_completion_tokens"`    | `openai-chat` only (also applies to `auto` when it selects `openai-chat`). Use `"max_tokens"` for older OpenAI-compatible servers.                                                                                                        |
+| `anthropic_version`    | `"2023-06-01"`               | `anthropic` only (also applies to `auto` when it selects `anthropic`).                                                                                                                                                                    |
+| `send_sampling_params` | `true`                       | `anthropic` only (also applies to `auto` when it selects `anthropic`). Set `false` to omit `temperature`, `top_p`, and `top_k`.                                                                                                           |
+| `default_max_tokens`   | `8192`                       | `anthropic` only (also applies to `auto` when it selects `anthropic`). Anthropic requires `max_tokens`.                                                                                                                                   |
 
 The default `base_url` for each kind is the provider's public API endpoint:
 `https://api.openai.com/v1` for `openai-chat` and `openai-responses`,
@@ -228,6 +236,82 @@ kind = "openai-chat"
 base_url = "http://127.0.0.1:11434/v1"
 discover_models = true # default; set false if this provider has no GET /models
 ```
+
+## Upstream usage
+
+`GET /v1/usage` returns normalized usage from every configured provider that has
+a usage source; the endpoint, response shape, and source-specific `usage` fields
+are documented in [API](api.md#usage). A provider's source is selected by its
+`usage_api` option:
+
+- `auto` (default) detects the source from the provider's `base_url` and, for
+  `kind = "auto"`, its path:
+  - `opencode.ai` or `*.opencode.ai`: path `/inference/go` or `/zen/go` (or a
+    subpath such as `/inference/go/openai/v1`,
+    `/inference/go/anthropic/v1`, `/inference/go/google/v1beta`, or
+    `/zen/go/...`) selects `opencode-go`; path `/console/api` (or below)
+    selects `opencode-console`; other paths (for example `/inference/v1`) have
+    no usage source.
+  - `openrouter.ai` or `*.openrouter.ai` selects `openrouter`.
+  - `deepseek.com` or `*.deepseek.com` (for example `api.deepseek.com`)
+    selects `deepseek`.
+  - `moonshot.ai`, `*.moonshot.ai`, `moonshot.cn`, or `*.moonshot.cn` (for
+    example `api.moonshot.ai`) selects `moonshot`.
+  - for `kind = "auto"` with any other host, path `/console/api` (or below)
+    selects `opencode-console`, and path `/go` or `/go/...` (for example
+    `/go/v1`) selects `opencode-go`. This fallback covers custom relays and
+    test servers.
+  - otherwise there is no usage source.
+- `none` opts the provider out; it is omitted from `GET /v1/usage`.
+- An explicit source (`opencode-go`, `opencode-console`, `openrouter`,
+  `deepseek`, or `moonshot`) forces that source regardless of `base_url`, for
+  example for a relay that proxies a supported provider.
+
+On OpenCode hosts (`opencode.ai`), an explicit OpenCode source maps the
+documented OpenCode base path families to the corresponding usage API root:
+`usage_api = "opencode-console"` on an OpenCode Go or pay-as-you-go base (for
+example `/inference/go`, `/inference/go/...`, or `/inference/v1`) queries
+`/console/api/v2/usage/export`, and `usage_api = "opencode-go"` on a
+`/console/api` or `/console` base queries `/inference/go/v1/usage`. Other base
+paths are used as-is with the source path appended. One OpenCode provider can
+therefore query the other usage API with the same key.
+
+Usage requests use the provider's `api_key_env` and `headers`, with Bearer
+authentication when `api_key_env` resolves; an `Authorization` header in
+`headers` is replaced in that case. Each request times out after
+`[usage] timeout_ms`.
+
+`[usage] ttl_seconds` caches successful per-provider results in memory, keyed by
+provider name and `range`; errors are never cached. Cached entries keep their
+original `fetched_at`, while `generated_at` is the current request time. With
+`ttl_seconds = 0` (the default), every request fetches fresh data. The `range`
+query (`7d`, `30d`, or `90d`; default `30d`) selects the OpenCode Console export
+window and is part of its cache key; other sources ignore it. An invalid `range`
+returns HTTP `400` with code `invalid_range`.
+
+```toml
+[usage]
+ttl_seconds = 30      # 0 = fetch every request; >0 caches per provider and range
+timeout_ms = 10000    # timeout for each upstream usage request
+
+# OpenCode Go auto provider: "auto" detects the opencode-go usage source from base_url.
+[providers.opencode-go]
+kind = "auto"
+base_url = "https://opencode.ai/inference/go"
+api_key_env = "OPENCODE_API_KEY"
+usage_api = "auto" # default; detects opencode-go from the /inference/go path
+
+# OpenCode Console: "auto" detects the opencode-console usage source from base_url.
+[providers.opencode-console]
+kind = "auto"
+base_url = "https://opencode.ai/console/api"
+api_key_env = "OPENCODE_CONSOLE_API_KEY"
+usage_api = "auto" # default; detects opencode-console from the /console/api path
+```
+
+OpenAI and Anthropic admin usage APIs are not implemented. See
+[Known limitations](limitations.md#usage) for provider-specific caveats, such as
+OpenCode Console key permissions and OpenRouter organization keys.
 
 ## Authentication
 

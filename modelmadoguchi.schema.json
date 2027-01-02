@@ -41,6 +41,9 @@
     },
     "discovery": {
       "$ref": "#/$defs/discovery"
+    },
+    "usage": {
+      "$ref": "#/$defs/usage"
     }
   },
   "$defs": {
@@ -114,6 +117,20 @@
           "type": "boolean",
           "default": true,
           "description": "Whether GET /v1/models may query this provider's model list. For auto, the catalog is still fetched for routing."
+        },
+        "usage_api": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "none",
+            "opencode-go",
+            "opencode-console",
+            "openrouter",
+            "deepseek",
+            "moonshot"
+          ],
+          "default": "auto",
+          "description": "Upstream usage API queried by GET /v1/usage: \"auto\" (default) detects from kind and base_url, \"none\" opts out, or force \"opencode-go\", \"opencode-console\", \"openrouter\", \"deepseek\", or \"moonshot\"."
         },
         "max_tokens_field": {
           "type": "string",
@@ -192,6 +209,25 @@
           "exclusiveMinimum": 0,
           "default": 10000,
           "description": "Timeout in milliseconds for each upstream model-list request."
+        }
+      }
+    },
+    "usage": {
+      "type": "object",
+      "description": "Upstream usage aggregation for GET /v1/usage.",
+      "additionalProperties": true,
+      "properties": {
+        "ttl_seconds": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 0,
+          "description": "Per-provider usage cache TTL in seconds. 0 disables caching."
+        },
+        "timeout_ms": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "default": 10000,
+          "description": "Timeout in milliseconds for each upstream usage request."
         }
       }
     }
