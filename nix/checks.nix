@@ -1,7 +1,11 @@
 # Repository checks, all evaluated against the same source tree and pinned
 # `node_modules` as the package, so lint/typecheck/tests cannot drift from what
 # `nix build` actually ships.
-{ pkgs, package }:
+{
+  pkgs,
+  package,
+  containerPayload,
+}:
 let
   inherit (pkgs)
     biome
@@ -91,4 +95,22 @@ in
     grep -q -- "--port" help.txt
     touch "$out"
   '';
+
+  # The container image uses distroless base-debian12; its glibc loader lives
+  # at the FHS path, not in the Nix store. CI also runs the built image.
+  container =
+    runCommandLocal "modelmadoguchi-container-payload-check"
+      {
+        nativeBuildInputs = [ pkgs.patchelf ];
+      }
+      ''
+        set -e
+        test -x ${containerPayload}/bin/modelmadoguchi
+        actual="$(patchelf --print-interpreter ${containerPayload}/bin/modelmadoguchi)"
+        if [ "$actual" != "${containerPayload.interpreter}" ]; then
+          echo "unexpected ELF interpreter: $actual" >&2
+          exit 1
+        fi
+        touch "$out"
+      '';
 }

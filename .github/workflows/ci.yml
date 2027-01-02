@@ -68,3 +68,66 @@ jobs:
           echo "server did not become healthy" >&2
           cat "$RUNNER_TEMP/server.log" >&2
           exit 1
+
+  container:
+    name: Container image (Docker and Podman)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+
+      - name: Install Podman
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y podman
+
+      - name: Build image with Docker
+        run: docker build -t modelmadoguchi:docker-ci .
+
+      # Hosted runners do not provide a rootless subuid range for `runner`;
+      # rootful Podman uses the same unmodified Dockerfile and defaults.
+      - name: Build image with Podman
+        run: sudo podman build -t modelmadoguchi:podman-ci .
+
+      - name: Smoke-test Docker image
+        run: |
+          set -euo pipefail
+          config="$RUNNER_TEMP/ci.toml"
+          printf '[server]\nhost = "127.0.0.1"\nport = 8787\n\n[auth]\napi_keys = ["ci-key"]\n' > "$config"
+          docker run -d --name modelmadoguchi-docker-ci -p 18080:8787 \
+            -v "$config:/etc/modelmadoguchi/modelmadoguchi.toml:ro" \
+            modelmadoguchi:docker-ci
+          trap 'docker rm -f modelmadoguchi-docker-ci >/dev/null 2>&1 || true' EXIT
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:18080/healthz; then
+              echo
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "docker image did not become healthy" >&2
+          docker logs modelmadoguchi-docker-ci >&2
+          exit 1
+
+      - name: Smoke-test Podman image
+        run: |
+          set -euo pipefail
+          config="$RUNNER_TEMP/ci.toml"
+          printf '[server]\nhost = "127.0.0.1"\nport = 8787\n\n[auth]\napi_keys = ["ci-key"]\n' > "$config"
+          sudo podman run -d --name modelmadoguchi-podman-ci -p 18081:8787 \
+            -v "$config:/etc/modelmadoguchi/modelmadoguchi.toml:ro" \
+            modelmadoguchi:podman-ci
+          trap 'sudo podman rm -f modelmadoguchi-podman-ci >/dev/null 2>&1 || true' EXIT
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:18081/healthz; then
+              echo
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "podman image did not become healthy" >&2
+          sudo podman logs modelmadoguchi-podman-ci >&2
+          exit 1

@@ -19,6 +19,8 @@ upstream provider's wire format.
 - Configuration: TOML with a generated JSON Schema for editor validation.
 - Authentication: downstream API keys and environment-based upstream
   credentials.
+- Deployment: a compiled Nix binary and a minimal OCI container image for
+  Docker and Podman.
 
 ## Documentation
 
@@ -28,6 +30,7 @@ Start with the [documentation index](docs/index.md).
 - [API](docs/api.md)
 - [Configuration](docs/configuration.md)
 - [Architecture](docs/architecture.md)
+- [Container image](docs/container.md)
 - [Development](docs/development.md)
 - [Known limitations](docs/limitations.md)
 

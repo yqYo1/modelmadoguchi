@@ -7,6 +7,8 @@ This page gets ModelMadoguchi running locally and sends a first request.
 - Nix with flakes enabled on Linux (recommended; the flake provides the pinned
   toolchain and targets `default-linux`), or
 - Bun, if you already have it installed and want to run from source without Nix.
+- Docker or Podman, optionally, to build and run the
+  [container image](container.md).
 
 With Nix, `nix develop` provides Bun and the other development tools. If Bun is
 already installed, you can skip `nix develop`.
@@ -88,11 +90,18 @@ nix build
 nix run . -- --config ./modelmadoguchi.toml
 ```
 
+## Run with a container
+
+The repository builds a minimal distroless OCI image with Docker or Podman. See
+[Container image](container.md) for build and run commands, configuration, and
+image behavior.
+
 ## Next steps
 
 - [Configuration](configuration.md): TOML reference, providers, aliases,
   discovery, and authentication.
 - [API](api.md): endpoints, upstream formats, and errors.
+- [Container image](container.md): build and run the minimal OCI image.
 - [Development](development.md): checks, coding standards, dependency updates,
   and Git workflow.
 - [Known limitations](limitations.md): caveats before relying on a feature.

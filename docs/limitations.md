@@ -94,3 +94,6 @@ present state, not a roadmap.
 
 - No web UI; the HTTP API and `/healthz` are the interface.
 - Only TOML configuration is supported.
+- The container image is distroless and has no shell, package manager, or
+  built-in `HEALTHCHECK`; probe `/healthz` externally. See
+  [Container image](container.md).

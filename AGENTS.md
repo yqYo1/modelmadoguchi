@@ -46,7 +46,7 @@ bun run schema              # regenerate modelmadoguchi.schema.json locally
 bun run schema:check        # local check; CI does not gate on committed schema
 bun run verify              # lint + typecheck + test
 nix fmt                     # format/lint Nix, TOML, TS/JS/JSON/MD/YAML, shell, workflows, typos
-nix flake check             # formatting, lint, typecheck, tests, schema, tombi, build, smoke
+nix flake check             # formatting, lint, typecheck, tests, schema, tombi, build, smoke, container
 nix build                   # compiled binary
 nix run . -- --help         # run the artifact
 ```
