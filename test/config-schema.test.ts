@@ -15,6 +15,7 @@ import {
   MAX_TOKENS_FIELDS,
   PROVIDER_KINDS,
   PROVIDER_OPTION_KEYS,
+  USAGE_APIS,
 } from "../src/config/schema";
 
 function propertiesOf(schema: JsonSchema): Record<string, JsonSchema> {
@@ -97,6 +98,7 @@ describe("buildConfigSchema root", () => {
       "provider",
       "responses",
       "server",
+      "usage",
     ]);
   });
 });
@@ -109,6 +111,7 @@ describe("buildConfigSchema section properties", () => {
       { name: "auth", keys: CONFIG_KEYS.auth },
       { name: "responses", keys: CONFIG_KEYS.responses },
       { name: "discovery", keys: CONFIG_KEYS.discovery },
+      { name: "usage", keys: CONFIG_KEYS.usage },
       { name: "model", keys: CONFIG_KEYS.model },
     ];
     for (const section of sections) {
@@ -147,6 +150,8 @@ describe("buildConfigSchema provider", () => {
     expect(propertyOf(provider, "default_max_tokens").default).toBe(
       CONFIG_DEFAULTS.provider.defaultMaxTokens,
     );
+    expect(propertyOf(provider, "usage_api").enum).toEqual(USAGE_APIS);
+    expect(propertyOf(provider, "usage_api").default).toBe(CONFIG_DEFAULTS.provider.usageApi);
   });
 
   test("provider schema mirrors parser constraints", () => {
@@ -184,6 +189,16 @@ describe("buildConfigSchema responses and discovery", () => {
     expect(propertyOf(discovery, "ttl_seconds").default).toBe(CONFIG_DEFAULTS.discovery.ttlSeconds);
     expect(propertyOf(discovery, "timeout_ms").exclusiveMinimum).toBe(0);
     expect(propertyOf(discovery, "timeout_ms").default).toBe(CONFIG_DEFAULTS.discovery.timeoutMs);
+  });
+});
+
+describe("buildConfigSchema usage", () => {
+  test("usage schema matches parser constraints", () => {
+    const usage = defOf(buildConfigSchema(), "usage");
+    expect(propertyOf(usage, "ttl_seconds").minimum).toBe(0);
+    expect(propertyOf(usage, "ttl_seconds").default).toBe(CONFIG_DEFAULTS.usage.ttlSeconds);
+    expect(propertyOf(usage, "timeout_ms").exclusiveMinimum).toBe(0);
+    expect(propertyOf(usage, "timeout_ms").default).toBe(CONFIG_DEFAULTS.usage.timeoutMs);
   });
 });
 

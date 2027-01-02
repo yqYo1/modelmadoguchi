@@ -108,3 +108,31 @@ export async function readUpstreamJson(
     handle.cleanup();
   }
 }
+
+/** Read an upstream response body as text, converting timeouts and read failures. */
+export async function readUpstreamText(
+  handle: UpstreamHandle,
+  target: ResolvedTarget,
+): Promise<string> {
+  try {
+    return await handle.response.text();
+  } catch (error) {
+    if (handle.timedOut()) {
+      throw new GatewayError({
+        status: 504,
+        message: `Upstream response from provider "${target.providerName}" timed out`,
+        type: "server_error",
+        code: "upstream_timeout",
+      });
+    }
+    throw new GatewayError({
+      status: 502,
+      message: `Upstream response from provider "${target.providerName}" could not be read`,
+      type: "server_error",
+      code: "upstream_invalid_response",
+      cause: error,
+    });
+  } finally {
+    handle.cleanup();
+  }
+}

@@ -51,6 +51,7 @@ describe("parseConfig defaults", () => {
     expect(result.config.models).toEqual({});
     expect(result.config.responses).toEqual({ ttlSeconds: 3600, maxEntries: 1000 });
     expect(result.config.discovery).toEqual({ enabled: true, ttlSeconds: 0, timeoutMs: 10_000 });
+    expect(result.config.usage).toEqual({ ttlSeconds: 0, timeoutMs: 10_000 });
   });
 
   test("defaults each provider kind", () => {
@@ -71,6 +72,7 @@ describe("parseConfig defaults", () => {
     expect(chat.headers).toEqual({});
     expect(chat.timeoutMs).toBe(120_000);
     expect(chat.discoverModels).toBe(true);
+    expect(chat.usageApi).toBe("auto");
     expect(chat.maxTokensField).toBe("max_completion_tokens");
     expect(chat.apiKeyEnv).toBeUndefined();
     expect(provider(raw, "responses").baseUrl).toBe("https://api.openai.com/v1");
@@ -83,6 +85,7 @@ describe("parseConfig defaults", () => {
     );
     expect(provider(raw, "auto").kind).toBe("auto");
     expect(provider(raw, "auto").baseUrl).toBe("https://opencode.ai/inference/go");
+    expect(provider(raw, "auto").usageApi).toBe("auto");
   });
 });
 
@@ -146,6 +149,48 @@ describe("parseConfig overrides", () => {
   });
 });
 
+describe("parseConfig usage settings", () => {
+  test("applies usage defaults and overrides", () => {
+    const defaults = parse({ auth: AUTH });
+    expect(defaults.warnings).toEqual([]);
+    expect(defaults.config.usage).toEqual({ ttlSeconds: 0, timeoutMs: 10_000 });
+    const overridden = parse({
+      auth: AUTH,
+      usage: { ttl_seconds: 60, timeout_ms: 2500 },
+      providers: { p: { kind: "openai-chat", usage_api: "opencode-console" } },
+    });
+    expect(overridden.warnings).toEqual([]);
+    expect(overridden.config.usage).toEqual({ ttlSeconds: 60, timeoutMs: 2500 });
+    expect(providerOf(overridden.config, "p").usageApi).toBe("opencode-console");
+  });
+
+  test("defaults and accepts every usage_api value", () => {
+    const raw = {
+      auth: AUTH,
+      providers: {
+        defaulted: { kind: "google" },
+        auto: { kind: "google", usage_api: "auto" },
+        none: { kind: "google", usage_api: "none" },
+        go: { kind: "google", usage_api: "opencode-go" },
+        console: { kind: "google", usage_api: "opencode-console" },
+        openrouter: { kind: "google", usage_api: "openrouter" },
+        deepseek: { kind: "google", usage_api: "deepseek" },
+        moonshot: { kind: "google", usage_api: "moonshot" },
+      },
+    };
+    const result = parse(raw);
+    expect(result.warnings).toEqual([]);
+    expect(providerOf(result.config, "defaulted").usageApi).toBe("auto");
+    expect(providerOf(result.config, "auto").usageApi).toBe("auto");
+    expect(providerOf(result.config, "none").usageApi).toBe("none");
+    expect(providerOf(result.config, "go").usageApi).toBe("opencode-go");
+    expect(providerOf(result.config, "console").usageApi).toBe("opencode-console");
+    expect(providerOf(result.config, "openrouter").usageApi).toBe("openrouter");
+    expect(providerOf(result.config, "deepseek").usageApi).toBe("deepseek");
+    expect(providerOf(result.config, "moonshot").usageApi).toBe("moonshot");
+  });
+});
+
 describe("parseConfig unknown-key warnings", () => {
   test("warns and ignores unknown keys at every level", () => {
     const raw = {
@@ -155,6 +200,7 @@ describe("parseConfig unknown-key warnings", () => {
       providers: { p: { kind: "openai-chat", extra_provider: true } },
       models: { m: { target: "p/model", extra_model: true } },
       responses: { extra_responses: true },
+      usage: { extra_usage: true },
     };
     const result = parse(raw);
     expect(result.warnings).toEqual([
@@ -164,6 +210,7 @@ describe("parseConfig unknown-key warnings", () => {
       'Unsupported config key "providers.p.extra_provider" ignored.',
       'Unsupported config key "models.m.extra_model" ignored.',
       'Unsupported config key "responses.extra_responses" ignored.',
+      'Unsupported config key "usage.extra_usage" ignored.',
     ]);
     expect(result.config.server.host).toBe("h");
     expect(result.config.models.m).toEqual({ alias: "m", target: "p/model" });
@@ -201,6 +248,12 @@ describe("parseConfig unknown-key warnings", () => {
     const result = parse({ auth: AUTH, discovery: { enabled: true, extra: 1 } });
     expect(result.warnings).toEqual(['Unsupported config key "discovery.extra" ignored.']);
     expect(result.config.discovery?.enabled).toBe(true);
+  });
+
+  test("warns about unknown usage keys and ignores them", () => {
+    const result = parse({ auth: AUTH, usage: { ttl_seconds: 5, extra: 1 } });
+    expect(result.warnings).toEqual(['Unsupported config key "usage.extra" ignored.']);
+    expect(result.config.usage).toEqual({ ttlSeconds: 5, timeoutMs: 10_000 });
   });
 });
 
@@ -396,6 +449,19 @@ describe("parseConfig invalid provider options", () => {
   });
 });
 
+describe("parseConfig invalid usage_api", () => {
+  test("rejects non-string and unknown usage_api values", () => {
+    expect(configError(() => parse(rawProvider({ kind: "google", usage_api: 1 }))).message).toBe(
+      "providers.p.usage_api must be a string",
+    );
+    expect(
+      configError(() => parse(rawProvider({ kind: "google", usage_api: "bogus" }))).message,
+    ).toBe(
+      "providers.p.usage_api must be one of: auto, none, opencode-go, opencode-console, openrouter, deepseek, moonshot",
+    );
+  });
+});
+
 describe("parseConfig invalid model values", () => {
   test("rejects malformed models tables", () => {
     expect(configError(() => parse({ auth: AUTH, models: "x" })).message).toBe(
@@ -487,6 +553,33 @@ describe("parseConfig invalid discovery values", () => {
       expect(
         configError(() => parse({ auth: AUTH, discovery: { timeout_ms: timeout } })).message,
       ).toBe("discovery.timeout_ms must be a positive number");
+    }
+  });
+});
+
+describe("parseConfig invalid usage values", () => {
+  test("rejects malformed usage tables and ttl", () => {
+    expect(configError(() => parse({ auth: AUTH, usage: "x" })).message).toBe(
+      "usage must be a table/object",
+    );
+    expect(configError(() => parse({ auth: AUTH, usage: { ttl_seconds: "60" } })).message).toBe(
+      "usage.ttl_seconds must be a number",
+    );
+    for (const ttl of [-1, 1.5]) {
+      expect(configError(() => parse({ auth: AUTH, usage: { ttl_seconds: ttl } })).message).toBe(
+        "usage.ttl_seconds must be a non-negative integer",
+      );
+    }
+  });
+
+  test("rejects invalid timeout_ms", () => {
+    expect(configError(() => parse({ auth: AUTH, usage: { timeout_ms: "5" } })).message).toBe(
+      "usage.timeout_ms must be a number",
+    );
+    for (const timeout of [0, -5]) {
+      expect(configError(() => parse({ auth: AUTH, usage: { timeout_ms: timeout } })).message).toBe(
+        "usage.timeout_ms must be a positive number",
+      );
     }
   });
 });

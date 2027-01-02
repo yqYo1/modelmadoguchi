@@ -4,7 +4,12 @@ import type { ProviderConfig } from "../src/config/schema";
 import { GatewayError } from "../src/errors";
 import type { IRStreamEvent } from "../src/ir/types";
 import type { ResolvedTarget } from "../src/routing/types";
-import { readUpstreamJson, sendUpstream, type UpstreamHandle } from "../src/server/upstream";
+import {
+  readUpstreamJson,
+  readUpstreamText,
+  sendUpstream,
+  type UpstreamHandle,
+} from "../src/server/upstream";
 import { jsonResponse, startMockServer, type MockServer } from "./helpers/mock-upstream";
 
 interface CapturedParseError {
@@ -278,6 +283,86 @@ describe("readUpstreamJson timeouts", () => {
       sendOptions(25),
     );
     const error = await rejection(readUpstreamJson(handle, target));
+    expect(error.status).toBe(504);
+    expect(error.code).toBe("upstream_timeout");
+  });
+});
+
+describe("readUpstreamText success and read failures", () => {
+  test("reads a text response body such as CSV", async () => {
+    const server = mockServer(() => new Response("a,b\r\n1,2\r\n", { status: 200 }));
+    const target = makeTarget(server.url);
+    const handle = await sendUpstream(
+      stubAdapter(),
+      target,
+      { method: "GET", url: `${server.url}/export`, headers: {}, body: "" },
+      sendOptions(),
+    );
+    expect(await readUpstreamText(handle, target)).toBe("a,b\r\n1,2\r\n");
+  });
+
+  test("maps body read failures to 502 upstream_invalid_response", async () => {
+    const handle: UpstreamHandle = {
+      response: new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.error(new Error("read failed"));
+          },
+        }),
+        { status: 200 },
+      ),
+      cleanup: () => undefined,
+      timedOut: () => false,
+    };
+    const error = await rejection(readUpstreamText(handle, makeTarget()));
+    expect(error.status).toBe(502);
+    expect(error.type).toBe("server_error");
+    expect(error.code).toBe("upstream_invalid_response");
+    expect(error.message).toContain('provider "mock"');
+  });
+});
+
+describe("readUpstreamText timeouts", () => {
+  test("maps a timed-out handle to 504 upstream_timeout", async () => {
+    const handle: UpstreamHandle = {
+      response: new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.error(new Error("read failed"));
+          },
+        }),
+        { status: 200 },
+      ),
+      cleanup: () => undefined,
+      timedOut: () => true,
+    };
+    const error = await rejection(readUpstreamText(handle, makeTarget()));
+    expect(error.status).toBe(504);
+    expect(error.code).toBe("upstream_timeout");
+    expect(error.message).toContain("timed out");
+  });
+
+  test("maps a body read timeout to 504 upstream_timeout", async () => {
+    const encoder = new TextEncoder();
+    const server = mockServer(
+      () =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(encoder.encode("partial"));
+            },
+          }),
+          { status: 200, headers: { "content-type": "text/csv" } },
+        ),
+    );
+    const target = makeTarget(server.url);
+    const handle = await sendUpstream(
+      stubAdapter(),
+      target,
+      { method: "GET", url: `${server.url}/export`, headers: {}, body: "" },
+      sendOptions(25),
+    );
+    const error = await rejection(readUpstreamText(handle, target));
     expect(error.status).toBe(504);
     expect(error.code).toBe("upstream_timeout");
   });

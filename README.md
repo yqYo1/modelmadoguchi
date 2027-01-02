@@ -11,9 +11,11 @@ upstream provider's wire format.
 - Upstream formats: `openai-chat`, `openai-responses`, `anthropic`, `google`, and
   `auto` catalog-driven native routing (for example OpenCode Go).
 - Features: streaming SSE, tool calling, image input, reasoning/thinking
-  passthrough, and usage reporting.
+  passthrough, and per-request token usage reporting.
 - Routing: model aliases, direct `provider/model` addressing, and upstream model
   discovery.
+- Usage: aggregated `GET /v1/usage` upstream quota, spend, and balance data for
+  providers with a supported usage source.
 - Configuration: TOML with a generated JSON Schema for editor validation.
 - Authentication: downstream API keys and environment-based upstream
   credentials.
