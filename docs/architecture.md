@@ -56,3 +56,35 @@ caches successful results. `src/downstream/usage.ts` parses the optional
 response id. Entries expire after an inactivity TTL and least-recently-used
 entries are evicted when the store reaches its maximum size. See
 [Configuration](configuration.md) for the settings.
+
+## Build and runtime
+
+`default.nix` builds the standalone executable with
+`bun build src/index.ts --compile --production`. The executable embeds bundled
+JavaScript and a copy of Bun, and runs on JavaScriptCore's JIT like `bun run`; it
+is not an ahead-of-time (AOT) executable.
+
+AOT (`bun compile` / `bun build --compile --aot`) is intentionally not used.
+ModelMadoguchi is a long-running server: after warm-up, the JIT reaches parity
+with or slightly better throughput than `bun run`, while AOT is experimental and
+can be slower for untyped npm hot paths such as Hono. Bun's Hono benchmark
+reports AOT about 11% slower after warm-up, with the JIT catching up in about
+2.5 seconds.
+
+`--production` sets `NODE_ENV=production` and enables minification. Bun 1.4.x
+does not actually imply production/minification from `--compile` despite its
+help text, so pass it explicitly. Bun 1.4.x's `Bun.serve` also checks the runtime
+`NODE_ENV` for development mode, so deployments should set `NODE_ENV=production`
+too. The build uses the default JIT policy (scale 1).
+
+### Warm-up
+
+The JIT starts in the interpreter and tiers up through Baseline JIT, DFG, and
+FTL. The FTL threshold defaults to 64,000 executions (entry calls add 15 and
+loop iterations add 1; Linux ARM64 with four or fewer cores scales the FTL
+threshold by 4x). In local streaming benchmarks, the main request path reached
+FTL within about 5 seconds, and throughput after a 15-second warm-up matched
+`bun run`. For benchmarks, discard the first 10-15 seconds at the target load
+(30 seconds if conservative), or wait until throughput and CPU per request
+plateau. Production needs no manual warm-up, and `/healthz` becoming ready does
+not mean the JIT is fully warm.

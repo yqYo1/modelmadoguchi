@@ -71,13 +71,17 @@ stdenvNoCC.mkDerivation {
   # patching it would only risk corrupting the embedded runtime.
   dontFixup = true;
 
+  # Keep the standalone executable on the JIT. AOT (`bun compile` / `--aot`) is
+  # intentionally not used for this long-running server; see docs/architecture.md.
+  # `--production` sets NODE_ENV=production and enables minification. Bun 1.4.x
+  # does not actually imply it from `--compile` despite the CLI help.
   buildPhase = ''
     runHook preBuild
     export HOME="$TMPDIR"
     export XDG_CACHE_HOME="$TMPDIR/xdg-cache"
     export BUN_INSTALL_CACHE_DIR="$TMPDIR/bun-cache"
     ln -s ${nodeModules} node_modules
-    bun build src/index.ts --compile --outfile modelmadoguchi
+    bun build src/index.ts --compile --production --outfile modelmadoguchi
     runHook postBuild
   '';
 
